@@ -45,33 +45,36 @@ export class BoardView {
       const sq = btn.dataset.square;
       if (!sq) return;
 
-      const canDrag = this.onDragStart(sq);
-      if (!canDrag) return;
-
       this._drag = {
         pointerId: e.pointerId,
         fromSq: sq,
         startX: e.clientX,
         startY: e.clientY,
         active: false,
+        cancelled: false,
         ghostEl: null,
         hoverSq: null,
         isTouch: e.pointerType === 'touch',
       };
-      try {
-        this.boardEl.setPointerCapture?.(e.pointerId);
-      } catch {
-        // ignore
-      }
     });
 
     this.boardEl.addEventListener('pointermove', (e) => {
       const d = this._drag;
-      if (!d || e.pointerId !== d.pointerId) return;
+      if (!d || d.cancelled || e.pointerId !== d.pointerId) return;
 
       const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
       if (!d.active && dist >= 6) {
+        const canDrag = this.onDragStart(d.fromSq);
+        if (!canDrag) {
+          d.cancelled = true;
+          return;
+        }
         d.active = true;
+        try {
+          this.boardEl.setPointerCapture?.(e.pointerId);
+        } catch {
+          // ignore
+        }
         const srcEntry = this.squareButtons.get(d.fromSq);
         const svgMarkup = srcEntry?.pieceHost?.innerHTML || '';
         if (srcEntry && svgMarkup) {

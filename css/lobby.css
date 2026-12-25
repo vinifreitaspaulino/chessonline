@@ -867,3 +867,65 @@
   color: var(--ink-muted);
   line-height: 1.35;
 }
+
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Interrupted Match Recovery UI ---- */
+.recover-box {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  background: #fefce8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recover-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.recover-meta {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.btn-icon-text {
+  background: transparent;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.recover-note {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #fefce8;
+  border: 1px solid #fde047;
+  color: #713f12;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.disconnect-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}

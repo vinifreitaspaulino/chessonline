@@ -146,6 +146,18 @@
 
             <!-- LAUNCH ACTIONS: Online -->
             <div id="lobby-online-actions" class="lobby-launch-block">
+              <!-- Interrupted Match Recovery Box (shown when last match disconnected) -->
+              <div id="lobby-recover-box" class="recover-box hidden">
+                <div class="recover-box-head">
+                  <strong>♻ Última partida salva (desconexão)</strong>
+                  <button id="btn-discard-recover" class="btn-icon-text" type="button" title="Descartar partida salva">Descartar</button>
+                </div>
+                <p id="lobby-recover-meta" class="recover-meta">Você pode continuar exatamente de onde parou criando uma nova sala.</p>
+                <button id="btn-create-room-recover" class="btn btn-dark btn-lg" type="button">
+                  ♻ Criar Sala Recuperando Última Partida
+                </button>
+              </div>
+
               <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
                 Criar Sala Online (Jogar de Brancas)
               </button>
@@ -541,6 +553,10 @@
               <span>Sensibilidade Touch (<strong id="val-touch-sens">1.2</strong>)</span>
               <input id="input-touch-sens" type="range" min="0.4" max="2.8" step="0.1" value="1.2" />
             </label>
+            <label class="relay-toggle-row field-wide">
+              <input id="chk-aim-assist" type="checkbox" checked />
+              <span><strong>Assistência de Mira (Aimbot)</strong> — ativa no Mobile/Controle apenas quando o inimigo está visível (não funciona atrás de caixas/paredes)</span>
+            </label>
           </div>
         </div>
 
@@ -593,6 +609,11 @@
             <span class="curve-caption">Curva de resposta ao vivo (eixo X = inclinação do analógico • eixo Y = velocidade da mira)</span>
           </div>
         </div>
+      </div>
+
+      <div class="settings-footer">
+        <button id="btn-reset-settings" class="btn btn-danger-outline btn-sm" type="button">↺ Restaurar Configurações Padrão</button>
+        <button id="btn-close-settings-done" class="btn btn-dark btn-sm" type="button">Concluir</button>
       </div>
     </div>
   </div>
@@ -649,7 +670,13 @@
     <div class="modal-card">
       <h3 id="disconnect-title">Oponente desconectado</h3>
       <p id="disconnect-message">A conexão P2P foi encerrada.</p>
-      <button id="btn-disconnect-lobby" class="btn btn-primary" type="button">Voltar ao Lobby</button>
+      <p id="disconnect-recover-note" class="recover-note hidden">
+        ♻ Sua partida foi salva automaticamente! Você pode recuperá-la criando uma nova sala abaixo ou no Lobby.
+      </p>
+      <div class="disconnect-actions">
+        <button id="btn-disconnect-recover" class="btn btn-dark hidden" type="button">♻ Criar Sala e Recuperar Partida</button>
+        <button id="btn-disconnect-lobby" class="btn btn-primary" type="button">Voltar ao Lobby</button>
+      </div>
     </div>
   </div>
 

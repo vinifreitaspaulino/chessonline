@@ -180,6 +180,7 @@ const session = {
   rematchRequestedByPeer: false,
   awaitingMoveConfirmation: false,
   pendingVote: null, // { pendingCapture, votes: { w, b }, timerId }
+  pendingResume: null, // interrupted match snapshot to resume on peer_connected
   activeDuel: null,
 };
 
@@ -202,6 +203,8 @@ const boardHintEl = document.getElementById('board-hint');
 const boardLegendEl = document.getElementById('board-controls-legend');
 const disconnectModal = document.getElementById('disconnect-modal');
 const disconnectMsgEl = document.getElementById('disconnect-message');
+const disconnectRecoverNoteEl = document.getElementById('disconnect-recover-note');
+const btnDisconnectRecover = document.getElementById('btn-disconnect-recover');
 
 // Live Move History & Replay DOM Refs
 const moveListEl = document.getElementById('move-list');
@@ -320,40 +323,67 @@ document.getElementById('btn-hreplay-last')?.addEventListener('click', () => {
   renderHistoryReplayFrame();
 });
 
+function createOnlineRoom({ recover = false } = {}) {
+  audio.unlock();
+  const curPrefs = storage.getPreferences();
+  const mySkins = storage.getEconomy().equippedSkins;
+  const saved = recover ? storage.getInterruptedMatch() : null;
+
+  session.isBotMode = false;
+  session.role = 'host';
+  session.localColor = 'w';
+  session.pendingResume = saved && saved.fen ? saved : null;
+  session.matchRules =
+    saved?.matchRules && typeof saved.matchRules === 'object'
+      ? {
+          gameMode: saved.matchRules.gameMode === 'classic' ? 'classic' : 'party',
+          enabledMinigames: Array.isArray(saved.matchRules.enabledMinigames)
+            ? [...saved.matchRules.enabledMinigames]
+            : [...curPrefs.enabledMinigames],
+          selectionMode: saved.matchRules.selectionMode || curPrefs.selectionMode || 'random',
+        }
+      : {
+          gameMode: curPrefs.gameMode || 'party',
+          enabledMinigames: [...curPrefs.enabledMinigames],
+          selectionMode: curPrefs.selectionMode || 'random',
+        };
+  session.skins.w = sanitizeEquippedSkins(mySkins);
+  session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
+
+  const handshakeExtra = {
+    equippedSkins: session.skins.w,
+    matchRules: session.matchRules,
+  };
+  if (session.pendingResume) {
+    handshakeExtra.resumeState = {
+      fen: session.pendingResume.fen,
+      lastMove: session.pendingResume.lastMove || null,
+      movesCount: session.pendingResume.movesCount || 0,
+      stats: session.pendingResume.stats || { whiteDuelWins: 0, blackDuelWins: 0, totalDuels: 0 },
+      moveLog: Array.isArray(session.pendingResume.moveLog) ? session.pendingResume.moveLog : [],
+    };
+  }
+
+  const code = network.createRoom(curPrefs.nickname, handshakeExtra, {
+    forceRelay: Boolean(curPrefs.forceRelay),
+  });
+  session.roomCode = code;
+  shop.setLocked(true); // Skins locked once room is created!
+  lobby.showWaiting(
+    code,
+    session.pendingResume
+      ? '♻ Sala de recuperação criada! Compartilhe o código para retomar a última partida de onde parou.'
+      : curPrefs.forceRelay
+        ? 'Sala criada (Modo Relay Wi-Fi). Compartilhe o código ou link...'
+        : 'Compartilhe o código ou link. Aguardando oponente...'
+  );
+}
+
 // ---- Lobby View ----
 const lobby = new LobbyView({
   audio,
-  onCreateRoom: () => {
-    audio.unlock();
-    const curPrefs = storage.getPreferences();
-    const mySkins = storage.getEconomy().equippedSkins;
-    session.isBotMode = false;
-    session.role = 'host';
-    session.localColor = 'w';
-    session.matchRules = {
-      gameMode: curPrefs.gameMode || 'party',
-      enabledMinigames: [...curPrefs.enabledMinigames],
-      selectionMode: curPrefs.selectionMode || 'random',
-    };
-    session.skins.w = sanitizeEquippedSkins(mySkins);
-    session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
-
-    const code = network.createRoom(
-      curPrefs.nickname,
-      {
-        equippedSkins: session.skins.w,
-        matchRules: session.matchRules,
-      },
-      { forceRelay: Boolean(curPrefs.forceRelay) }
-    );
-    session.roomCode = code;
-    shop.setLocked(true); // Skins locked once room is created!
-    lobby.showWaiting(
-      code,
-      curPrefs.forceRelay
-        ? 'Sala criada (Modo Relay Wi-Fi). Compartilhe o código ou link...'
-        : 'Compartilhe o código ou link. Aguardando oponente...'
-    );
+  onCreateRoom: ({ recover = false } = {}) => {
+    createOnlineRoom({ recover });
   },
   onJoinRoom: (code) => {
     audio.unlock();
@@ -362,6 +392,7 @@ const lobby = new LobbyView({
     session.isBotMode = false;
     session.role = 'guest';
     session.localColor = 'b';
+    session.pendingResume = null;
     session.skins.b = sanitizeEquippedSkins(mySkins);
     session.skins.w = { ...DEFAULT_EQUIPPED_SKINS };
 
@@ -393,6 +424,7 @@ const lobby = new LobbyView({
     session.botDifficulty = diff;
     session.role = 'host';
     session.localColor = 'w';
+    session.pendingResume = null;
     session.roomCode = 'SOLO';
     session.opponentName = `Bot (${BOT_DIFFICULTIES[diff].label})`;
     session.matchRules = {
@@ -406,14 +438,28 @@ const lobby = new LobbyView({
   },
   onCancelRoom: () => {
     network.leaveRoom();
+    session.pendingResume = null;
     shop.setLocked(false);
     lobby.showInitial();
+    lobby.renderInterruptedMatch(storage.getInterruptedMatch());
   },
   onUpdatePreferences: (partial) => {
     const updated = storage.updatePreferences(partial);
     audio.setConfig(updated);
     lobby.applyPreferences(updated);
     updateBoardSoundButton(updated.soundEnabled);
+  },
+  onResetPreferences: () => {
+    const defaults = storage.resetPreferences();
+    audio.setConfig(defaults);
+    lobby.applyPreferences(defaults);
+    updateBoardSoundButton(defaults.soundEnabled);
+    showBanner('Configurações restauradas para os valores padrão!');
+  },
+  onDiscardInterruptedMatch: () => {
+    storage.clearInterruptedMatch();
+    session.pendingResume = null;
+    lobby.renderInterruptedMatch(null);
   },
   onClearHistory: () => {
     storage.clearMatchHistory();
@@ -426,6 +472,7 @@ const lobby = new LobbyView({
 
 lobby.applyPreferences(prefs);
 lobby.renderHistory(storage.getMatchHistory());
+lobby.renderInterruptedMatch(storage.getInterruptedMatch());
 
 const urlSala = new URLSearchParams(window.location.search).get('sala');
 if (urlSala) {
@@ -484,6 +531,7 @@ const returnToLobby = () => {
   session.botMoveTimer = null;
   clearPendingVote();
   session.isBotMode = false;
+  session.pendingResume = null;
   cleanupDuel();
   roulette.cancel();
   network.leaveRoom();
@@ -492,11 +540,16 @@ const returnToLobby = () => {
   shop.refreshCoins();
   lobby.showInitial();
   lobby.renderHistory(storage.getMatchHistory());
+  lobby.renderInterruptedMatch(storage.getInterruptedMatch());
   fsm.forceLobby();
 };
 
 document.getElementById('btn-back-lobby')?.addEventListener('click', returnToLobby);
 document.getElementById('btn-disconnect-lobby')?.addEventListener('click', returnToLobby);
+btnDisconnectRecover?.addEventListener('click', () => {
+  returnToLobby();
+  createOnlineRoom({ recover: true });
+});
 
 // ---- Live Move Log & Replay Controls ----
 function isViewingHistory() {
@@ -515,6 +568,7 @@ function recordMoveSnapshot(notation, fen, lastMove = null, duel = false) {
   if (wasLive) {
     session.replayIndex = session.moveLog.length - 1;
   }
+  saveActiveMatchSnapshot();
 }
 
 function setReplayIndex(idx) {
@@ -563,7 +617,47 @@ function renderMoveHistoryPanel() {
 }
 
 // ---- Match Lifecycle ----
-function startNewMatch() {
+function saveActiveMatchSnapshot() {
+  if (session.isBotMode) return;
+  if (chess.movesCount <= 0 && session.moveLog.length <= 1) return;
+  storage.saveInterruptedMatch({
+    fen: chess.getFen(),
+    lastMove: chess.lastMove,
+    movesCount: chess.movesCount,
+    opponentName: session.opponentName,
+    matchRules: session.matchRules,
+    stats: session.stats,
+    moveLog: session.moveLog,
+  });
+}
+
+function applyResumeState(resumeState) {
+  if (!resumeState || typeof resumeState.fen !== 'string') return false;
+  try {
+    chess.loadFen(resumeState.fen, resumeState.lastMove || null);
+    chess.movesCount = Number(resumeState.movesCount) || 0;
+    session.stats = {
+      whiteDuelWins: Number(resumeState.stats?.whiteDuelWins) || 0,
+      blackDuelWins: Number(resumeState.stats?.blackDuelWins) || 0,
+      totalDuels: Number(resumeState.stats?.totalDuels) || 0,
+    };
+    if (Array.isArray(resumeState.moveLog) && resumeState.moveLog.length > 0) {
+      session.moveLog = resumeState.moveLog;
+      session.replayIndex = session.moveLog.length - 1;
+    } else {
+      session.moveLog = [
+        { ply: 0, notation: 'Recuperada', fen: chess.getFen(), lastMove: resumeState.lastMove || null, duel: false },
+      ];
+      session.replayIndex = 0;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Recovery] Failed to restore FEN:', err);
+    return false;
+  }
+}
+
+function startNewMatch(resumeState = null) {
   clearTimeout(session.botMoveTimer);
   session.botMoveTimer = null;
   clearPendingVote();
@@ -587,6 +681,8 @@ function startNewMatch() {
   ];
   session.replayIndex = 0;
 
+  const didResume = resumeState ? applyResumeState(resumeState) : false;
+
   if (boardRoomCodeEl) boardRoomCodeEl.textContent = session.roomCode || '----';
   if (boardConnStatusEl) {
     boardConnStatusEl.textContent = session.isBotMode ? 'Modo Solo' : 'Conectado';
@@ -598,6 +694,9 @@ function startNewMatch() {
 
   fsm.transition(PHASES.BOARD);
   renderBoardChrome();
+  if (didResume) {
+    showBanner('♻ Última partida recuperada com sucesso! Continuando de onde parou.');
+  }
 }
 
 function maybeScheduleBotChessMove() {
@@ -1256,6 +1355,9 @@ function endMatch(winner, reason) {
     moves: session.moveLog,
   });
 
+  storage.clearInterruptedMatch();
+  lobby.renderInterruptedMatch(null);
+
   if (winner === session.localColor) audio.playVictory();
   else if (winner !== 'draw') audio.playDefeat();
 
@@ -1277,7 +1379,9 @@ function endMatch(winner, reason) {
 // ---- Network Event Wiring ----
 network.on('peer_connected', () => {
   lobby.setStatus('Conectado', 'connected');
-  startNewMatch();
+  const resume = session.pendingResume;
+  session.pendingResume = null;
+  startNewMatch(resume);
 });
 
 network.on('status_update', ({ message }) => {
@@ -1307,6 +1411,13 @@ network.on('peer_disconnected', ({ reason }) => {
     clearPendingVote();
     cleanupDuel();
     roulette.cancel();
+
+    // Save interrupted match automatically if at least 1 move was played!
+    saveActiveMatchSnapshot();
+    const canRecover = Boolean(storage.getInterruptedMatch());
+    disconnectRecoverNoteEl?.classList.toggle('hidden', !canRecover);
+    btnDisconnectRecover?.classList.toggle('hidden', !canRecover);
+
     if (disconnectMsgEl) disconnectMsgEl.textContent = reason || 'A conexão P2P foi encerrada.';
     disconnectModal?.classList.remove('hidden');
   }
@@ -1333,6 +1444,12 @@ network.on('handshake', (data) => {
         : [...CONFIG.ACTIVE_MINIGAMES],
       selectionMode: data.matchRules.selectionMode || 'random',
     };
+  }
+  // Guest restores Host's recovered match state if Host created a recovery room!
+  if (session.role === 'guest' && data.resumeState && typeof data.resumeState.fen === 'string') {
+    if (applyResumeState(data.resumeState)) {
+      showBanner('♻ Última partida recuperada pelo Host! Continuando de onde parou.');
+    }
   }
   if (fsm.getPhase() === PHASES.BOARD) {
     renderBoardChrome();

@@ -665,6 +665,7 @@ export class InputController {
       powerJustPressed,
       shiftJustPressed,
       aiming,
+      aimAssistEnabled: prefs.aimAssistEnabled ?? true,
       isTouch: this.isTouchDevice,
       // Gamepad discrete navigation (used by Tabletop minigames)
       gpConnected: gp.connected,

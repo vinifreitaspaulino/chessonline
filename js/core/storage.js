@@ -16,6 +16,7 @@ const DEFAULT_STATE = {
     gamepadCurveA: 0.45, // -1.0 (left, concave) .. +1.0 (right, convex)
     gamepadDeadzoneMin: 0.14, // 0.02 .. 0.45
     gamepadDeadzoneMax: 0.95, // 0.55 .. 1.00
+    aimAssistEnabled: true,
     soundEnabled: true,
     volume: 0.7,
     gameMode: 'party', // 'classic' | 'party'
@@ -29,6 +30,7 @@ const DEFAULT_STATE = {
     ownedSkins: [...FREE_SKIN_IDS],
     equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
   },
+  interruptedMatch: null,
   matchHistory: [],
 };
 
@@ -44,6 +46,7 @@ function cloneDefaults() {
       ownedSkins: [...FREE_SKIN_IDS],
       equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
     },
+    interruptedMatch: null,
     matchHistory: [],
   };
 }
@@ -80,10 +83,20 @@ class StorageService {
       if (!['linear', 'exponential'].includes(prefs.gamepadCurveType)) {
         prefs.gamepadCurveType = 'exponential';
       }
+      if (typeof prefs.aimAssistEnabled !== 'boolean') {
+        prefs.aimAssistEnabled = true;
+      }
       const ecoRaw = parsed.economy && typeof parsed.economy === 'object' ? parsed.economy : {};
       const owned = Array.isArray(ecoRaw.ownedSkins)
         ? Array.from(new Set([...FREE_SKIN_IDS, ...ecoRaw.ownedSkins.filter((s) => typeof s === 'string')]))
         : [...FREE_SKIN_IDS];
+
+      const interrupted =
+        parsed.interruptedMatch &&
+        typeof parsed.interruptedMatch === 'object' &&
+        typeof parsed.interruptedMatch.fen === 'string'
+          ? parsed.interruptedMatch
+          : null;
 
       return {
         schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
@@ -93,6 +106,7 @@ class StorageService {
           ownedSkins: owned,
           equippedSkins: sanitizeEquippedSkins(ecoRaw.equippedSkins),
         },
+        interruptedMatch: interrupted,
         matchHistory: Array.isArray(parsed.matchHistory)
           ? parsed.matchHistory.slice(0, CONFIG.MAX_HISTORY_ITEMS)
           : [],
@@ -116,6 +130,17 @@ class StorageService {
       ...this.cache.preferences,
       enabledMinigames: [...(this.cache.preferences.enabledMinigames || DEFAULT_STATE.preferences.enabledMinigames)],
     };
+  }
+
+  resetPreferences() {
+    const keepNickname = this.cache.preferences?.nickname || DEFAULT_STATE.preferences.nickname;
+    this.cache.preferences = {
+      ...DEFAULT_STATE.preferences,
+      nickname: keepNickname,
+      enabledMinigames: [...CONFIG.ACTIVE_MINIGAMES],
+    };
+    this._save();
+    return this.getPreferences();
   }
 
   updatePreferences(partial) {
@@ -148,6 +173,9 @@ class StorageService {
     if (next.gamepadDeadzoneMin >= next.gamepadDeadzoneMax - 0.1) {
       next.gamepadDeadzoneMin = Math.max(0.02, next.gamepadDeadzoneMax - 0.12);
     }
+    if (typeof partial.aimAssistEnabled === 'boolean') {
+      next.aimAssistEnabled = partial.aimAssistEnabled;
+    }
     if (typeof partial.soundEnabled === 'boolean') {
       next.soundEnabled = partial.soundEnabled;
     }
@@ -173,6 +201,44 @@ class StorageService {
     this.cache.preferences = next;
     this._save();
     return this.getPreferences();
+  }
+
+  // ---- Interrupted Match Recovery (after P2P disconnect) ----
+  saveInterruptedMatch(snapshot) {
+    if (!snapshot || typeof snapshot.fen !== 'string') return;
+    const cleanMoves = Array.isArray(snapshot.moveLog)
+      ? snapshot.moveLog.slice(-160).map((m) => ({
+          ply: Number(m.ply) || 0,
+          notation: String(m.notation || ''),
+          fen: String(m.fen || ''),
+          lastMove: m.lastMove ? { from: m.lastMove.from, to: m.lastMove.to } : null,
+          duel: Boolean(m.duel),
+        }))
+      : [];
+    this.cache.interruptedMatch = {
+      fen: snapshot.fen,
+      lastMove: snapshot.lastMove ? { from: snapshot.lastMove.from, to: snapshot.lastMove.to } : null,
+      movesCount: Number(snapshot.movesCount) || 0,
+      opponentName: String(snapshot.opponentName || 'Oponente').slice(0, 18),
+      matchRules: snapshot.matchRules || null,
+      stats: {
+        whiteDuelWins: Number(snapshot.stats?.whiteDuelWins) || 0,
+        blackDuelWins: Number(snapshot.stats?.blackDuelWins) || 0,
+        totalDuels: Number(snapshot.stats?.totalDuels) || 0,
+      },
+      moveLog: cleanMoves,
+      savedAt: new Date().toISOString(),
+    };
+    this._save();
+  }
+
+  getInterruptedMatch() {
+    return this.cache.interruptedMatch ? { ...this.cache.interruptedMatch } : null;
+  }
+
+  clearInterruptedMatch() {
+    this.cache.interruptedMatch = null;
+    this._save();
   }
 
   // ---- Economy & Per-Piece Skins ----

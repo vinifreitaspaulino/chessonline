@@ -466,8 +466,14 @@ export class FpsHitscanMinigame extends BaseMinigame {
     this.yaw -= input.lookDeltaX * scopeLookScale;
     this.pitch = clamp(this.pitch - input.lookDeltaY * scopeLookScale, -1.25, 1.25);
 
-    // Subtle mobile aim assist when crosshair is near opponent
-    if (input.isTouch && !locked && !this.finished && this.remoteAvatar) {
+    // Optional aim assist (Mobile / Gamepad) — ONLY when enabled AND opponent is in clear Line of Sight!
+    if (
+      input.aimAssistEnabled &&
+      (input.isTouch || input.gpConnected) &&
+      !locked &&
+      !this.finished &&
+      this.remoteAvatar
+    ) {
       this._applyMobileAimAssist(dt);
     }
 
@@ -524,8 +530,31 @@ export class FpsHitscanMinigame extends BaseMinigame {
     camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
+  _hasLineOfSight(worldPoint) {
+    const dir = worldPoint.clone().sub(this.pos);
+    const dist = dir.length();
+    if (dist <= 0.4) return true;
+    dir.divideScalar(dist);
+    this.raycaster.set(this.pos, dir);
+    this.raycaster.near = 0.25;
+    this.raycaster.far = Math.max(0.3, dist - 0.35);
+    const hits = this.raycaster.intersectObjects(this.coverMeshes, false);
+    return hits.length === 0;
+  }
+
   _applyMobileAimAssist(dt) {
-    const targetPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const chestPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const headPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.68, 0));
+
+    // Never pull aim when opponent is hidden behind boxes, pillars, or walls!
+    let targetPos = null;
+    if (this._hasLineOfSight(chestPos)) {
+      targetPos = chestPos;
+    } else if (this._hasLineOfSight(headPos)) {
+      targetPos = headPos;
+    }
+    if (!targetPos) return;
+
     const toTarget = targetPos.sub(this.pos);
     const dist = toTarget.length();
     if (dist < 1 || dist > 55) return;

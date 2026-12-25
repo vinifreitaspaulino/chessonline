@@ -34,6 +34,8 @@ export class LobbyView {
     onPlayBot,
     onCancelRoom,
     onUpdatePreferences,
+    onResetPreferences,
+    onDiscardInterruptedMatch,
     onClearHistory,
     onReplayHistoryMatch,
   }) {
@@ -43,6 +45,8 @@ export class LobbyView {
     this.onPlayBot = onPlayBot;
     this.onCancelRoom = onCancelRoom;
     this.onUpdatePreferences = onUpdatePreferences;
+    this.onResetPreferences = onResetPreferences;
+    this.onDiscardInterruptedMatch = onDiscardInterruptedMatch;
     this.onClearHistory = onClearHistory;
     this.onReplayHistoryMatch = onReplayHistoryMatch;
 
@@ -72,6 +76,12 @@ export class LobbyView {
     this.offlineActions = document.getElementById('lobby-offline-actions');
     this.chkForceRelay = document.getElementById('chk-force-relay');
 
+    // Recovery elements
+    this.recoverBox = document.getElementById('lobby-recover-box');
+    this.recoverMeta = document.getElementById('lobby-recover-meta');
+    this.btnCreateRecover = document.getElementById('btn-create-room-recover');
+    this.btnDiscardRecover = document.getElementById('btn-discard-recover');
+
     this.btnCreate = document.getElementById('btn-create-room');
     this.formJoin = document.getElementById('form-join-room');
     this.inputCode = document.getElementById('input-room-code');
@@ -86,6 +96,8 @@ export class LobbyView {
     this.btnBoardSettings = document.getElementById('btn-board-settings');
     this.settingsModal = document.getElementById('settings-modal');
     this.btnCloseSettings = document.getElementById('btn-close-settings');
+    this.btnCloseSettingsDone = document.getElementById('btn-close-settings-done');
+    this.btnResetSettings = document.getElementById('btn-reset-settings');
     this.btnSoundToggle = document.getElementById('btn-sound-toggle');
     this.soundToggleLabel = document.getElementById('sound-toggle-label');
 
@@ -94,6 +106,7 @@ export class LobbyView {
     this.inputMouseSens = document.getElementById('input-mouse-sens');
     this.inputTouchSens = document.getElementById('input-touch-sens');
     this.inputVolume = document.getElementById('input-volume');
+    this.chkAimAssist = document.getElementById('chk-aim-assist');
     this.valMouseSens = document.getElementById('val-mouse-sens');
     this.valTouchSens = document.getElementById('val-touch-sens');
     this.valVolume = document.getElementById('val-volume');
@@ -245,7 +258,17 @@ export class LobbyView {
 
     this.btnCreate?.addEventListener('click', () => {
       this._clickSfx();
-      this.onCreateRoom?.();
+      this.onCreateRoom?.({ recover: false });
+    });
+
+    this.btnCreateRecover?.addEventListener('click', () => {
+      this._clickSfx();
+      this.onCreateRoom?.({ recover: true });
+    });
+
+    this.btnDiscardRecover?.addEventListener('click', () => {
+      this._clickSfx();
+      this.onDiscardInterruptedMatch?.();
     });
 
     this.btnPlayBot?.addEventListener('click', () => {
@@ -305,15 +328,28 @@ export class LobbyView {
       }
     });
 
-    // Global Settings Modal open/close (Lobby & In-Game Board)
+    // Global Settings Modal open/close/reset (Lobby & In-Game Board)
     this.btnSettings?.addEventListener('click', () => this.openSettings());
     this.btnBoardSettings?.addEventListener('click', () => this.openSettings());
     this.btnCloseSettings?.addEventListener('click', () => {
       this._clickSfx();
       this.closeSettings();
     });
+    this.btnCloseSettingsDone?.addEventListener('click', () => {
+      this._clickSfx();
+      this.closeSettings();
+    });
+    this.btnResetSettings?.addEventListener('click', () => {
+      this._clickSfx();
+      this.onResetPreferences?.();
+    });
     this.settingsModal?.addEventListener('click', (e) => {
       if (e.target === this.settingsModal) this.closeSettings();
+    });
+
+    this.chkAimAssist?.addEventListener('change', () => {
+      this._clickSfx();
+      this.onUpdatePreferences?.({ aimAssistEnabled: Boolean(this.chkAimAssist.checked) });
     });
 
     this.btnSoundToggle?.addEventListener('click', () => {
@@ -382,6 +418,21 @@ export class LobbyView {
     });
   }
 
+  renderInterruptedMatch(snapshot) {
+    if (!this.recoverBox) return;
+    if (!snapshot || !snapshot.fen) {
+      this.recoverBox.classList.add('hidden');
+      return;
+    }
+    this.recoverBox.classList.remove('hidden');
+    if (this.recoverMeta) {
+      const modeTxt = snapshot.matchRules?.gameMode === 'classic' ? 'Clássico' : 'Festa';
+      const opp = snapshot.opponentName || 'Oponente';
+      const moves = snapshot.movesCount || Math.max(0, (snapshot.moveLog?.length || 1) - 1);
+      this.recoverMeta.textContent = `Contra ${opp} • Modo ${modeTxt} • ${moves} lances (${formatDate(snapshot.savedAt)}). Clique abaixo para criar uma nova sala e continuar de onde parou!`;
+    }
+  }
+
   prefillRoomCode(code) {
     const clean = normalizeRoomCode(code);
     if (clean && this.inputCode) {
@@ -400,6 +451,7 @@ export class LobbyView {
     if (this.valTouchSens) this.valTouchSens.textContent = Number(prefs.touchSensitivity ?? 1.2).toFixed(1);
     if (this.inputVolume) this.inputVolume.value = String(prefs.volume ?? 0.7);
     if (this.valVolume) this.valVolume.textContent = `${Math.round((prefs.volume ?? 0.7) * 100)}%`;
+    if (this.chkAimAssist) this.chkAimAssist.checked = prefs.aimAssistEnabled ?? true;
     if (this.soundToggleLabel) {
       this.soundToggleLabel.textContent = prefs.soundEnabled ? '🔊 ON' : '🔇 OFF';
     }
