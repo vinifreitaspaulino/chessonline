@@ -236,16 +236,16 @@
   <section id="screen-board" class="screen" aria-label="Tabuleiro de Xadrez">
     <header class="board-topbar">
       <div class="topbar-left">
-        <span class="room-tag">SALA <strong id="board-room-code">----</strong></span>
+        <span class="room-tag"><span class="room-prefix">SALA </span><strong id="board-room-code">----</strong></span>
         <span id="board-mode-badge" class="mode-badge">FESTA</span>
         <span id="board-conn-status" class="status-pill status-connected">Conectado</span>
         <span id="board-ping" class="ping-tag">-- ms</span>
       </div>
       <div class="topbar-right">
-        <button id="btn-board-settings" class="btn btn-ghost btn-xs" type="button" title="Ajustes (disponível fora de minigames)">⚙</button>
-        <button id="btn-fullscreen-board" class="btn btn-ghost btn-xs" type="button" title="Tela cheia">⛶</button>
-        <button id="btn-board-sound" class="btn btn-ghost btn-xs" type="button" title="Alternar áudio">🔊</button>
-        <button id="btn-resign" class="btn btn-danger-outline btn-xs" type="button">🏳 Desistir</button>
+        <button id="btn-board-settings" class="btn btn-ghost btn-xs topbar-icon-btn" type="button" title="Ajustes">⚙</button>
+        <button id="btn-fullscreen-board" class="btn btn-ghost btn-xs topbar-icon-btn" type="button" title="Tela cheia">⛶</button>
+        <button id="btn-board-sound" class="btn btn-ghost btn-xs topbar-icon-btn" type="button" title="Alternar áudio">🔊</button>
+        <button id="btn-resign" class="btn btn-danger-outline btn-xs topbar-resign-btn" type="button" title="Desistir" aria-label="Desistir">🏳<span class="btn-label-hide-sm"> Desistir</span></button>
       </div>
     </header>
 

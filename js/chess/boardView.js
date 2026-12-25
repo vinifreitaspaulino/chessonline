@@ -62,8 +62,9 @@ export class BoardView {
       const d = this._drag;
       if (!d || d.cancelled || e.pointerId !== d.pointerId) return;
 
+      const dragThreshold = d.isTouch ? 14 : 7;
       const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
-      if (!d.active && dist >= 6) {
+      if (!d.active && dist >= dragThreshold) {
         const canDrag = this.onDragStart(d.fromSq);
         if (!canDrag) {
           d.cancelled = true;
@@ -123,17 +124,24 @@ export class BoardView {
         d.ghostEl.parentNode.removeChild(d.ghostEl);
       }
 
-      if (d.active && !cancelled) {
-        this._suppressNextClick = true;
-        setTimeout(() => {
-          this._suppressNextClick = false;
-        }, 60);
+      if (cancelled) return;
 
+      // Suppress trailing browser click so pointerup handles both tap AND drag cleanly with 0ms lag
+      this._suppressNextClick = true;
+      clearTimeout(this._suppressTimer);
+      this._suppressTimer = setTimeout(() => {
+        this._suppressNextClick = false;
+      }, 360);
+
+      if (d.active) {
         const yOffset = d.isTouch ? -8 : 0;
         const dropSq = this._squareFromClientPoint(e.clientX, e.clientY + yOffset);
         if (dropSq && dropSq !== d.fromSq && this.legalTargets.has(dropSq)) {
           this.onDropMove(d.fromSq, dropSq);
         }
+      } else {
+        // Simple tap / click -> immediately select or move!
+        this.onSquareClick?.(d.fromSq);
       }
     };
 

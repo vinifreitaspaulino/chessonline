@@ -94,6 +94,7 @@ export class FpsHitscanMinigame extends BaseMinigame {
     this.coverMeshes = [];
     this.tracers = [];
     this.raycaster = new THREE.Raycaster();
+    this.losRaycaster = new THREE.Raycaster();
   }
 
   init() {
@@ -533,29 +534,22 @@ export class FpsHitscanMinigame extends BaseMinigame {
   _hasLineOfSight(worldPoint) {
     const dir = worldPoint.clone().sub(this.pos);
     const dist = dir.length();
-    if (dist <= 0.4) return true;
+    if (dist <= 0.15) return true;
     dir.divideScalar(dist);
-    this.raycaster.set(this.pos, dir);
-    this.raycaster.near = 0.25;
-    this.raycaster.far = Math.max(0.3, dist - 0.35);
-    const hits = this.raycaster.intersectObjects(this.coverMeshes, false);
+    this.losRaycaster.set(this.pos, dir);
+    this.losRaycaster.near = 0.01;
+    this.losRaycaster.far = Math.max(0.05, dist - 0.05);
+    const hits = this.losRaycaster.intersectObjects(this.coverMeshes, true);
     return hits.length === 0;
   }
 
   _applyMobileAimAssist(dt) {
-    const chestPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.2, 0));
-    const headPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.68, 0));
+    const chestPos = this.remoteAvatar.root.position.clone().add(new THREE.Vector3(0, 1.15, 0));
 
-    // Never pull aim when opponent is hidden behind boxes, pillars, or walls!
-    let targetPos = null;
-    if (this._hasLineOfSight(chestPos)) {
-      targetPos = chestPos;
-    } else if (this._hasLineOfSight(headPos)) {
-      targetPos = headPos;
-    }
-    if (!targetPos) return;
+    // Never pull aim when opponent's body is behind ANY box, wall, pillar, ramp, or platform!
+    if (!this._hasLineOfSight(chestPos)) return;
 
-    const toTarget = targetPos.sub(this.pos);
+    const toTarget = chestPos.sub(this.pos);
     const dist = toTarget.length();
     if (dist < 1 || dist > 55) return;
 
