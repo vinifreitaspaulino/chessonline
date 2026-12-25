@@ -1,6 +1,6 @@
 /**
- * Lobby UI View: room creation/joining, shareable link copy, settings drawer, and match history.
- * Uses textContent for all user-supplied names to prevent XSS.
+ * Lobby UI View: room creation/joining, pre-match minigame pool & mode selector,
+ * Solo vs Bot launch, settings drawer, and match history with Replay button.
  */
 
 import { normalizeRoomCode } from '../network/networkManager.js';
@@ -29,6 +29,7 @@ export class LobbyView {
     onCancelRoom,
     onUpdatePreferences,
     onClearHistory,
+    onReplayHistoryMatch,
   }) {
     this.onCreateRoom = onCreateRoom;
     this.onJoinRoom = onJoinRoom;
@@ -36,6 +37,7 @@ export class LobbyView {
     this.onCancelRoom = onCancelRoom;
     this.onUpdatePreferences = onUpdatePreferences;
     this.onClearHistory = onClearHistory;
+    this.onReplayHistoryMatch = onReplayHistoryMatch;
 
     this.currentRoomCode = null;
 
@@ -51,6 +53,8 @@ export class LobbyView {
     this.inputCode = document.getElementById('input-room-code');
     this.btnPlayBot = document.getElementById('btn-play-bot');
     this.selectBotDifficulty = document.getElementById('select-bot-difficulty');
+    this.selectMinigameMode = document.getElementById('select-minigame-mode');
+    this.minigameChipsEl = document.getElementById('minigame-pool-chips');
     this.btnCopyLink = document.getElementById('btn-copy-link');
     this.btnCancel = document.getElementById('btn-cancel-room');
 
@@ -81,6 +85,21 @@ export class LobbyView {
     this.btnPlayBot?.addEventListener('click', () => {
       const diff = this.selectBotDifficulty?.value || 'medium';
       this.onPlayBot?.(diff);
+    });
+
+    this.selectMinigameMode?.addEventListener('change', () => {
+      this.onUpdatePreferences?.({ selectionMode: this.selectMinigameMode.value });
+    });
+
+    this.minigameChipsEl?.addEventListener('change', (e) => {
+      const checkboxes = Array.from(this.minigameChipsEl.querySelectorAll('input[type="checkbox"]'));
+      const checked = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+      // Keep at least 1 minigame enabled
+      if (checked.length === 0 && e.target?.type === 'checkbox') {
+        e.target.checked = true;
+        return;
+      }
+      this.onUpdatePreferences?.({ enabledMinigames: checked });
     });
 
     this.inputCode?.addEventListener('input', () => {
@@ -170,6 +189,15 @@ export class LobbyView {
     if (this.soundToggleLabel) {
       this.soundToggleLabel.textContent = prefs.soundEnabled ? 'Som: ON' : 'Som: OFF';
     }
+    if (this.selectMinigameMode && prefs.selectionMode) {
+      this.selectMinigameMode.value = prefs.selectionMode;
+    }
+    if (this.minigameChipsEl && Array.isArray(prefs.enabledMinigames)) {
+      const set = new Set(prefs.enabledMinigames);
+      this.minigameChipsEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = set.has(cb.value);
+      });
+    }
   }
 
   setStatus(text, tone = 'idle') {
@@ -230,11 +258,26 @@ export class LobbyView {
 
       main.append(resultEl, metaEl);
 
+      const right = document.createElement('div');
+      right.className = 'history-right';
+
       const scoreEl = document.createElement('div');
       scoreEl.className = 'history-score';
       scoreEl.textContent = `Duelos ${item.score?.whiteDuelWins ?? 0}×${item.score?.blackDuelWins ?? 0}`;
+      right.appendChild(scoreEl);
 
-      row.append(main, scoreEl);
+      if (Array.isArray(item.moves) && item.moves.length > 1) {
+        const replayBtn = document.createElement('button');
+        replayBtn.type = 'button';
+        replayBtn.className = 'btn btn-ghost btn-xs';
+        replayBtn.textContent = 'Rever';
+        replayBtn.addEventListener('click', () => {
+          this.onReplayHistoryMatch?.(item);
+        });
+        right.appendChild(replayBtn);
+      }
+
+      row.append(main, right);
       this.historyList.appendChild(row);
     }
   }

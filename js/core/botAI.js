@@ -334,3 +334,151 @@ export class DragBotController {
     };
   }
 }
+
+/**
+ * AI opponent controller for the 3D Archery minigame.
+ */
+export class ArcheryBotController {
+  constructor(archeryGame, difficulty = 'medium') {
+    this.game = archeryGame;
+    this.cfg = BOT_DIFFICULTIES[difficulty] || BOT_DIFFICULTIES.medium;
+    this.pos = new THREE.Vector3(0, 1.65, -21.0);
+    this.yaw = Math.PI;
+    this.strafeDir = 1;
+    this.strafeTimer = 1.6;
+    this.fireTimer = 1.6;
+  }
+
+  update(dt, locked) {
+    if (this.game.finished) return this.getState();
+    const p = this.game.pos;
+    const dx = p.x - this.pos.x;
+    const dz = p.z - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+
+    const desiredYaw = Math.atan2(-dx, -dz);
+    let diff = ((desiredYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    this.yaw += diff * Math.min(1, dt * 4.5);
+
+    if (locked) return this.getState();
+
+    this.strafeTimer -= dt;
+    if (this.strafeTimer <= 0) {
+      this.strafeDir *= -1;
+      this.strafeTimer = 1.4 + Math.random() * 1.4;
+    }
+
+    const speed = 6.5 * this.cfg.fpsSpeedMult;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    this.pos.x = clamp(this.pos.x + rightX * this.strafeDir * speed * dt, -26, 26);
+    this.pos.z = clamp(this.pos.z + rightZ * this.strafeDir * speed * dt, -26, 26);
+    for (const box of this.game.coverBoxes) {
+      resolveCircleAABB(this.pos, 0.55, box);
+    }
+
+    this.fireTimer -= dt;
+    if (this.fireTimer <= 0) {
+      this.fireTimer = 1.6 * this.cfg.fpsReactionMult + Math.random() * 0.8;
+      // Fire a parabolic arrow with intentional inaccuracy
+      const speedArrow = 42;
+      const flightT = clamp(dist / speedArrow, 0.15, 1.5);
+      const missSpread = (1.1 - this.cfg.fpsAccuracy) * 4.5;
+      const tx = p.x + (Math.random() - 0.5) * missSpread;
+      const tz = p.z + (Math.random() - 0.5) * missSpread;
+      const vx = (tx - this.pos.x) / flightT;
+      const vz = (tz - this.pos.z) / flightT;
+      const vy = (p.y - this.pos.y + 0.5 * 14.0 * flightT * flightT) / flightT;
+
+      this.game.onNetworkEvent({
+        type: 'ARROW_FIRED',
+        shooterColor: 'b',
+        ox: this.pos.x,
+        oy: this.pos.y,
+        oz: this.pos.z,
+        vx,
+        vy,
+        vz,
+        tension: 0.72,
+      });
+    }
+
+    return this.getState();
+  }
+
+  getState() {
+    return {
+      t: performance.now(),
+      x: this.pos.x,
+      z: this.pos.z,
+      ry: this.yaw,
+      hp: this.game.hp.b,
+    };
+  }
+}
+
+/**
+ * AI opponent controller for the 3D Kart Race oval circuit (2 laps).
+ */
+export class KartBotController {
+  constructor(kartGame, difficulty = 'medium') {
+    this.game = kartGame;
+    this.cfg = BOT_DIFFICULTIES[difficulty] || BOT_DIFFICULTIES.medium;
+    this.angle = 0; // Radians around oval
+    this.lap = 0;
+    this.startedAt = 0;
+    this.finished = false;
+    this.laneOffset = 2.0;
+    this.boostTimer = 0;
+    this.boostCd = 2.5;
+  }
+
+  update(dt, locked) {
+    if (locked || this.game.finished) return this.getState();
+    if (this.startedAt === 0) this.startedAt = performance.now();
+
+    if (!this.finished) {
+      this.boostCd -= dt;
+      if (this.boostCd <= 0) {
+        this.boostTimer = 1.4;
+        this.boostCd = 5.0;
+      }
+      const boosting = this.boostTimer > 0;
+      if (boosting) this.boostTimer = Math.max(0, this.boostTimer - dt);
+
+      const angularSpeed = (boosting ? 0.96 : 0.72) * this.cfg.dragSpeedMult;
+      this.angle += angularSpeed * dt;
+      if (this.angle >= Math.PI * 2 * 2) {
+        this.finished = true;
+        this.game.onNetworkEvent({
+          type: 'FINISH_CROSSED',
+          color: 'b',
+          elapsedMs: Math.round(performance.now() - this.startedAt),
+        });
+      }
+    }
+
+    return this.getState();
+  }
+
+  getState() {
+    const a = this.angle;
+    const rx = 36 + this.laneOffset;
+    const rz = 22 + this.laneOffset;
+    const x = Math.cos(a) * rx;
+    const z = -Math.sin(a) * rz;
+    const tx = -Math.sin(a) * rx;
+    const tz = -Math.cos(a) * rz;
+    const ry = Math.atan2(-tx, -tz);
+    const progress = clamp((a / (Math.PI * 2 * 2)) * 100, 0, 100);
+    return {
+      t: performance.now(),
+      x,
+      z,
+      ry,
+      progress,
+      boost: this.boostTimer > 0,
+    };
+  }
+}

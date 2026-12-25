@@ -1,8 +1,9 @@
 /**
- * Safe localStorage persistence for player preferences and match history.
+ * Safe localStorage persistence for player preferences, coins, per-piece skins, and match history (with move logs).
  */
 
 import { CONFIG } from '../config.js';
+import { DEFAULT_EQUIPPED_SKINS, getSkinById, sanitizeEquippedSkins } from './skins.js';
 
 const DEFAULT_STATE = {
   schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
@@ -12,6 +13,13 @@ const DEFAULT_STATE = {
     touchSensitivity: 1.2,
     soundEnabled: true,
     volume: 0.7,
+    enabledMinigames: ['fps_hitscan', 'drag_race', 'archery', 'kart_race'],
+    selectionMode: 'random', // 'random' | 'vote' | 'choose'
+  },
+  economy: {
+    coins: 150,
+    ownedSkins: ['classic'],
+    equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
   },
   matchHistory: [],
 };
@@ -19,7 +27,15 @@ const DEFAULT_STATE = {
 function cloneDefaults() {
   return {
     schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
-    preferences: { ...DEFAULT_STATE.preferences },
+    preferences: {
+      ...DEFAULT_STATE.preferences,
+      enabledMinigames: [...DEFAULT_STATE.preferences.enabledMinigames],
+    },
+    economy: {
+      coins: DEFAULT_STATE.economy.coins,
+      ownedSkins: [...DEFAULT_STATE.economy.ownedSkins],
+      equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
+    },
     matchHistory: [],
   };
 }
@@ -37,11 +53,25 @@ class StorageService {
       if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== CONFIG.STORAGE_SCHEMA_VERSION) {
         return cloneDefaults();
       }
+      const prefs = {
+        ...DEFAULT_STATE.preferences,
+        ...(parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : {}),
+      };
+      if (!Array.isArray(prefs.enabledMinigames) || prefs.enabledMinigames.length === 0) {
+        prefs.enabledMinigames = [...DEFAULT_STATE.preferences.enabledMinigames];
+      }
+      const ecoRaw = parsed.economy && typeof parsed.economy === 'object' ? parsed.economy : {};
+      const owned = Array.isArray(ecoRaw.ownedSkins)
+        ? Array.from(new Set(['classic', ...ecoRaw.ownedSkins.filter((s) => typeof s === 'string')]))
+        : ['classic'];
+
       return {
         schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
-        preferences: {
-          ...DEFAULT_STATE.preferences,
-          ...(parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : {}),
+        preferences: prefs,
+        economy: {
+          coins: typeof ecoRaw.coins === 'number' && Number.isFinite(ecoRaw.coins) ? Math.max(0, Math.floor(ecoRaw.coins)) : 150,
+          ownedSkins: owned,
+          equippedSkins: sanitizeEquippedSkins(ecoRaw.equippedSkins),
         },
         matchHistory: Array.isArray(parsed.matchHistory)
           ? parsed.matchHistory.slice(0, CONFIG.MAX_HISTORY_ITEMS)
@@ -62,11 +92,14 @@ class StorageService {
   }
 
   getPreferences() {
-    return { ...this.cache.preferences };
+    return {
+      ...this.cache.preferences,
+      enabledMinigames: [...(this.cache.preferences.enabledMinigames || DEFAULT_STATE.preferences.enabledMinigames)],
+    };
   }
 
   updatePreferences(partial) {
-    const next = { ...this.cache.preferences };
+    const next = this.getPreferences();
     if (typeof partial.nickname === 'string') {
       const trimmed = partial.nickname.trim().slice(0, 18);
       next.nickname = trimmed || 'Jogador';
@@ -83,19 +116,85 @@ class StorageService {
     if (typeof partial.volume === 'number' && Number.isFinite(partial.volume)) {
       next.volume = Math.min(1, Math.max(0, partial.volume));
     }
+    if (Array.isArray(partial.enabledMinigames) && partial.enabledMinigames.length > 0) {
+      next.enabledMinigames = partial.enabledMinigames.filter((id) => CONFIG.ACTIVE_MINIGAMES.includes(id));
+      if (next.enabledMinigames.length === 0) next.enabledMinigames = ['fps_hitscan'];
+    }
+    if (['random', 'vote', 'choose'].includes(partial.selectionMode)) {
+      next.selectionMode = partial.selectionMode;
+    }
     this.cache.preferences = next;
     this._save();
     return this.getPreferences();
   }
 
+  // ---- Economy & Per-Piece Skins ----
+  getEconomy() {
+    return {
+      coins: this.cache.economy.coins,
+      ownedSkins: [...this.cache.economy.ownedSkins],
+      equippedSkins: { ...this.cache.economy.equippedSkins },
+    };
+  }
+
+  addCoins(amount) {
+    const delta = Math.max(0, Math.floor(Number(amount) || 0));
+    if (delta <= 0) return this.cache.economy.coins;
+    this.cache.economy.coins += delta;
+    this._save();
+    return this.cache.economy.coins;
+  }
+
+  buySkin(skinId) {
+    const skin = getSkinById(skinId);
+    if (!skin) return { ok: false, reason: 'INVALID_SKIN' };
+    if (this.cache.economy.ownedSkins.includes(skin.id)) {
+      return { ok: true, alreadyOwned: true, economy: this.getEconomy() };
+    }
+    if (this.cache.economy.coins < skin.price) {
+      return { ok: false, reason: 'INSUFFICIENT_COINS' };
+    }
+    this.cache.economy.coins -= skin.price;
+    this.cache.economy.ownedSkins.push(skin.id);
+    this._save();
+    return { ok: true, economy: this.getEconomy() };
+  }
+
+  equipSkin(pieceType, skinId) {
+    if (!['p', 'n', 'b', 'r', 'q', 'k'].includes(pieceType)) return { ok: false };
+    if (!this.cache.economy.ownedSkins.includes(skinId)) return { ok: false, reason: 'NOT_OWNED' };
+    this.cache.economy.equippedSkins[pieceType] = skinId;
+    this._save();
+    return { ok: true, economy: this.getEconomy() };
+  }
+
+  equipSkinAll(skinId) {
+    if (!this.cache.economy.ownedSkins.includes(skinId)) return { ok: false, reason: 'NOT_OWNED' };
+    for (const pt of ['p', 'n', 'b', 'r', 'q', 'k']) {
+      this.cache.economy.equippedSkins[pt] = skinId;
+    }
+    this._save();
+    return { ok: true, economy: this.getEconomy() };
+  }
+
+  // ---- Match History (including full moveLog for replay!) ----
   getMatchHistory() {
     return this.cache.matchHistory.slice();
   }
 
   saveMatchResult(summary) {
     if (!summary || !summary.id) return;
-    // Prevent duplicate recording for the same match session ID
     if (this.cache.matchHistory.some((m) => m.id === summary.id)) return;
+
+    const cleanMoves = Array.isArray(summary.moves)
+      ? summary.moves.slice(0, 220).map((m) => ({
+          ply: Number(m.ply) || 0,
+          notation: String(m.notation || ''),
+          fen: String(m.fen || ''),
+          lastMove: m.lastMove ? { from: m.lastMove.from, to: m.lastMove.to } : null,
+          duel: Boolean(m.duel),
+        }))
+      : [];
 
     this.cache.matchHistory.unshift({
       id: String(summary.id),
@@ -110,6 +209,7 @@ class StorageService {
         blackDuelWins: Number(summary.score?.blackDuelWins) || 0,
         totalMoves: Number(summary.score?.totalMoves) || 0,
       },
+      moves: cleanMoves,
     });
 
     if (this.cache.matchHistory.length > CONFIG.MAX_HISTORY_ITEMS) {

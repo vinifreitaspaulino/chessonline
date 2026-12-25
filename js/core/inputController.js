@@ -83,11 +83,11 @@ export class InputController {
     });
 
     window.addEventListener('contextmenu', (e) => {
-      if (this.active && this.mode === 'fps_hitscan') e.preventDefault();
+      if (this.active && this._isShooterMode()) e.preventDefault();
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (!this.active || !this.pointerLocked || this.mode !== 'fps_hitscan') return;
+      if (!this.active || !this.pointerLocked || !this._isShooterMode()) return;
       const sens = (this.getPreferences().mouseSensitivity ?? 1.0) * (this.rightMouseDown ? 0.55 : 1.0);
       const mx = Math.max(-180, Math.min(180, e.movementX || 0));
       const my = Math.max(-180, Math.min(180, e.movementY || 0));
@@ -97,14 +97,14 @@ export class InputController {
 
     window.addEventListener('mousedown', (e) => {
       if (!this.active || this.isTouchDevice) return;
-      if (e.button === 0 && this.mode === 'fps_hitscan') {
+      if (e.button === 0 && this._isShooterMode()) {
         if (!this.pointerLocked) {
           this.requestPointerLock();
         } else {
           this.mouseDown = true;
           this._primaryQueued = true;
         }
-      } else if (e.button === 2 && this.mode === 'fps_hitscan') {
+      } else if (e.button === 2 && this._isShooterMode()) {
         this.rightMouseDown = true;
       }
     });
@@ -121,7 +121,7 @@ export class InputController {
     });
 
     this.pointerOverlay?.addEventListener('click', () => {
-      if (this.active && this.mode === 'fps_hitscan' && !this.isTouchDevice) {
+      if (this.active && this._isShooterMode() && !this.isTouchDevice) {
         this.requestPointerLock();
       }
     });
@@ -132,7 +132,7 @@ export class InputController {
     this.touchLeftZone?.addEventListener(
       'touchstart',
       (e) => {
-        if (!this.active || this.mode !== 'fps_hitscan') return;
+        if (!this.active || !this._isShooterMode()) return;
         const rect = this.touchLeftZone.getBoundingClientRect();
         for (const t of e.changedTouches) {
           if (this._joyTouchId === null) {
@@ -158,7 +158,7 @@ export class InputController {
     this.touchLeftZone?.addEventListener(
       'touchmove',
       (e) => {
-        if (!this.active || this.mode !== 'fps_hitscan' || this._joyTouchId === null) return;
+        if (!this.active || !this._isShooterMode() || this._joyTouchId === null) return;
         for (const t of e.changedTouches) {
           if (t.identifier === this._joyTouchId) {
             const maxR = 46;
@@ -197,7 +197,7 @@ export class InputController {
     this.touchRightZone?.addEventListener(
       'touchstart',
       (e) => {
-        if (!this.active || this.mode !== 'fps_hitscan') return;
+        if (!this.active || !this._isShooterMode()) return;
         for (const t of e.changedTouches) {
           if (this._lookTouchId === null) {
             this._lookTouchId = t.identifier;
@@ -212,7 +212,7 @@ export class InputController {
     this.touchRightZone?.addEventListener(
       'touchmove',
       (e) => {
-        if (!this.active || this.mode !== 'fps_hitscan' || this._lookTouchId === null) return;
+        if (!this.active || !this._isShooterMode() || this._lookTouchId === null) return;
         const adsScale = this.touchAdsActive ? 0.52 : 1.0;
         const sens = (this.getPreferences().touchSensitivity ?? 1.2) * adsScale;
         for (const t of e.changedTouches) {
@@ -252,7 +252,7 @@ export class InputController {
           this._touchPrimaryHeld = true;
           this._primaryQueued = true;
           const t = e.changedTouches[0];
-          if (t && this.mode === 'fps_hitscan') {
+          if (t && this._isShooterMode()) {
             this._fireTouchId = t.identifier;
             this._fireLastX = t.clientX;
             this._fireLastY = t.clientY;
@@ -263,7 +263,7 @@ export class InputController {
       this.btnTouchPrimary.addEventListener(
         'touchmove',
         (e) => {
-          if (!this.active || this.mode !== 'fps_hitscan' || this._fireTouchId === null) return;
+          if (!this.active || !this._isShooterMode() || this._fireTouchId === null) return;
           e.preventDefault();
           const adsScale = this.touchAdsActive ? 0.5 : 1.0;
           const sens = (this.getPreferences().touchSensitivity ?? 1.2) * adsScale;
@@ -304,7 +304,7 @@ export class InputController {
     if (this.btnTouchAds) {
       const toggleAds = (e) => {
         e.preventDefault();
-        if (!this.active || this.mode !== 'fps_hitscan') return;
+        if (!this.active || !this._isShooterMode()) return;
         this.touchAdsActive = !this.touchAdsActive;
         this.btnTouchAds.classList.toggle('ads-on', this.touchAdsActive);
       };
@@ -383,25 +383,29 @@ export class InputController {
     );
   }
 
+  _isShooterMode() {
+    return this.mode === 'fps_hitscan' || this.mode === 'archery';
+  }
+
   activate(mode) {
     this.mode = mode;
     this.active = true;
     this.resetInputs();
 
+    const isShooter = this._isShooterMode();
     if (this.isTouchDevice) {
       this.touchRoot?.classList.remove('hidden');
-      const isFps = mode === 'fps_hitscan';
-      this.joyBase?.classList.toggle('hidden', !isFps);
-      this.steerPad?.classList.toggle('hidden', isFps);
-      this.btnTouchAds?.classList.toggle('hidden', !isFps);
-      this.btnTouchLeftFire?.classList.toggle('hidden', !isFps);
-      this.btnTouchSecondary?.classList.toggle('hidden', isFps);
+      this.joyBase?.classList.toggle('hidden', !isShooter);
+      this.steerPad?.classList.toggle('hidden', isShooter);
+      this.btnTouchAds?.classList.toggle('hidden', !isShooter);
+      this.btnTouchLeftFire?.classList.toggle('hidden', !isShooter);
+      this.btnTouchSecondary?.classList.toggle('hidden', mode !== 'drag_race');
       if (this.btnTouchPrimary) {
-        this.btnTouchPrimary.textContent = isFps ? 'ATIRAR' : 'MARCHA';
+        this.btnTouchPrimary.textContent = isShooter ? 'ATIRAR' : mode === 'kart_race' ? 'TURBO' : 'MARCHA';
       }
     } else {
       this.touchRoot?.classList.add('hidden');
-      if (mode === 'fps_hitscan') {
+      if (isShooter) {
         this.requestPointerLock();
       }
     }
@@ -435,7 +439,7 @@ export class InputController {
 
   _updatePointerOverlay() {
     if (!this.pointerOverlay) return;
-    const show = this.active && !this.isTouchDevice && this.mode === 'fps_hitscan' && !this.pointerLocked;
+    const show = this.active && !this.isTouchDevice && this._isShooterMode() && !this.pointerLocked;
     this.pointerOverlay.classList.toggle('hidden', !show);
   }
 
@@ -474,7 +478,7 @@ export class InputController {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
 
-    if (this.isTouchDevice && this.mode === 'fps_hitscan') {
+    if (this.isTouchDevice && this._isShooterMode()) {
       moveX += this._joyMoveX;
       moveZ += this._joyMoveZ;
     }

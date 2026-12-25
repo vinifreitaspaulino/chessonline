@@ -81,22 +81,22 @@ export class NetworkManager {
     }
   }
 
-  createRoom(nickname) {
+  createRoom(nickname, handshakeExtra = {}) {
     const code = generateRoomCode(4);
-    this._connect(code, 'host', nickname);
+    this._connect(code, 'host', nickname, handshakeExtra);
     return code;
   }
 
-  joinRoom(rawCode, nickname) {
+  joinRoom(rawCode, nickname, handshakeExtra = {}) {
     const code = normalizeRoomCode(rawCode);
     if (code.length !== 4) {
       throw new Error('Código inválido. Digite 4 caracteres.');
     }
-    this._connect(code, 'guest', nickname);
+    this._connect(code, 'guest', nickname, handshakeExtra);
     return code;
   }
 
-  _connect(code, role, nickname) {
+  _connect(code, role, nickname, handshakeExtra = {}) {
     this.leaveRoom();
 
     this.roomCode = code;
@@ -209,6 +209,7 @@ export class NetworkManager {
         nickname: nickname || 'Jogador',
         protocolVersion: CONFIG.PROTOCOL_VERSION,
         role: this.role,
+        ...handshakeExtra,
       });
 
       this._startHeartbeat();

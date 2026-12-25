@@ -33,28 +33,48 @@
 }
 
 .roulette-slot {
-  padding: 18px 14px;
+  padding: 14px 12px;
   border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
   transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.roulette-slot.selectable {
+  cursor: pointer;
+}
+
+.roulette-slot.selectable:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+  transform: translateY(-1px);
+}
+
+.roulette-slot.voted-highlight {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  background: var(--surface);
 }
 
 .roulette-slot .slot-tag {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   color: var(--ink-muted);
 }
 
 .roulette-slot strong {
-  font-size: 1rem;
+  font-size: 0.92rem;
 }
 
 .roulette-slot small {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   color: var(--ink-muted);
 }
 
@@ -68,7 +88,7 @@
   border-color: var(--accent);
   background: var(--accent);
   color: #ffffff;
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 
 .roulette-slot.winner-highlight .slot-tag,
@@ -81,9 +101,16 @@
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--ink);
   line-height: 1.45;
+}
+
+.coins-earned {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #a16207;
 }
 
 /* ---- 3D Duel Screen ---- */
@@ -115,7 +142,7 @@
 /* Top Shared HUD */
 .duel-hud-top {
   position: fixed;
-  top: 12px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
@@ -123,9 +150,9 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 14px;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.9);
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.92);
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-sm);
   backdrop-filter: blur(6px);
@@ -135,18 +162,50 @@
 .hud-meter {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .hud-meter-right {
   align-items: flex-end;
 }
 
+.hud-fighter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.hud-fighter-right {
+  justify-content: flex-end;
+}
+
+.hud-piece-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.hud-piece-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
 .hud-label {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bar-track {
@@ -788,21 +847,5 @@
   }
   .hud-weapon-badge {
     bottom: 8px;
-  }
-  .board-layout {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 6px 12px;
-  }
-  .board-stage {
-    width: min(78dvh, 420px);
-    height: min(78dvh, 420px);
-  }
-  .player-bar,
-  .board-status-bar {
-    max-width: 240px;
   }
 }

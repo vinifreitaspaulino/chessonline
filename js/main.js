@@ -1,17 +1,26 @@
 /**
  * Chess FPS P2P (Arena Branca) — Main Application Bootstrap
- * Orchestrates FSM, P2P NetworkManager, ChessController, 3D ArenaEngine,
- * InputController, AudioManager, Storage, and UI Views.
+ * Orchestrates FSM, P2P NetworkManager, Solo Bot Mode, ChessController,
+ * Live Move History & Replay, Saved History Replay, Per-Piece Skin Shop & Sync,
+ * 4 3D Minigames (FPS, Drag Race, Archery, Kart Race), Pre-Match Rules & Voting/Choice.
  */
 
 import { CONFIG, PHASES } from './config.js';
 import { debugConsole } from './core/debugConsole.js';
 import {
+  ArcheryBotController,
   BOT_DIFFICULTIES,
   chooseBotChessMove,
   DragBotController,
   FpsBotController,
+  KartBotController,
 } from './core/botAI.js';
+import {
+  createPieceSvg,
+  DEFAULT_EQUIPPED_SKINS,
+  PIECE_NAMES,
+  sanitizeEquippedSkins,
+} from './core/skins.js';
 import { StateManager } from './core/stateManager.js';
 import { storage } from './core/storage.js';
 import { AudioManager } from './core/audio.js';
@@ -22,7 +31,10 @@ import { BoardView } from './chess/boardView.js';
 import { ArenaEngine } from './arena/arenaEngine.js';
 import { FpsHitscanMinigame } from './arena/minigames/fpsHitscan.js';
 import { DragRaceMinigame } from './arena/minigames/dragRace.js';
+import { ArcheryMinigame } from './arena/minigames/archery.js';
+import { KartRaceMinigame } from './arena/minigames/kartRace.js';
 import { LobbyView } from './ui/lobbyView.js';
+import { ShopView } from './ui/shopView.js';
 import { RouletteView } from './ui/rouletteView.js';
 import { HudView } from './ui/hudView.js';
 
@@ -97,7 +109,7 @@ async function toggleFullscreen(forceEnter = false) {
       await document.exitFullscreen?.();
     }
   } catch {
-    // Some mobile browsers (e.g. iOS Safari) restrict fullscreen API
+    // Some mobile browsers restrict fullscreen API
   }
 }
 
@@ -132,6 +144,7 @@ fsm.onChange((nextPhase) => {
   if (inMinigame) {
     debugConsole.close();
   }
+  shop.setLocked(nextPhase !== PHASES.LOBBY);
 });
 
 // ---- Session State ----
@@ -145,11 +158,23 @@ const session = {
   botDifficulty: 'medium',
   botMoveTimer: null,
   matchStartedAt: 0,
+  coinsEarnedThisMatch: 0,
+  matchRules: {
+    enabledMinigames: [...prefs.enabledMinigames],
+    selectionMode: prefs.selectionMode || 'random',
+  },
+  skins: {
+    w: { ...DEFAULT_EQUIPPED_SKINS },
+    b: { ...DEFAULT_EQUIPPED_SKINS },
+  },
+  moveLog: [], // [{ ply, notation, fen, lastMove, duel }]
+  replayIndex: 0, // === moveLog.length - 1 when live
   stats: { whiteDuelWins: 0, blackDuelWins: 0, totalDuels: 0 },
   rematchRequestedByLocal: false,
   rematchRequestedByPeer: false,
   awaitingMoveConfirmation: false,
-  activeDuel: null, // { minigameId, seed, pendingCapture, durationSec, instance, botController, countdownLeft, timeLeft, lastSyncAt, lastRemoteTimestamp, remoteState, ending }
+  pendingVote: null, // { pendingCapture, votes: { w, b }, timerId }
+  activeDuel: null,
 };
 
 // ---- Board DOM Refs ----
@@ -168,6 +193,16 @@ const opponentBarEl = document.getElementById('opponent-bar');
 const turnIndicatorEl = document.getElementById('turn-indicator');
 const disconnectModal = document.getElementById('disconnect-modal');
 const disconnectMsgEl = document.getElementById('disconnect-message');
+
+// Live Move History & Replay DOM Refs
+const moveListEl = document.getElementById('move-list');
+const replayBannerEl = document.getElementById('replay-banner');
+const replayBannerTextEl = document.getElementById('replay-banner-text');
+const btnReplayFirst = document.getElementById('btn-replay-first');
+const btnReplayPrev = document.getElementById('btn-replay-prev');
+const btnReplayNext = document.getElementById('btn-replay-next');
+const btnReplayLive = document.getElementById('btn-replay-live');
+const btnReturnLive = document.getElementById('btn-return-live');
 
 // ---- Debug Panel (F3 or ?debug=1) ----
 const debugPanel = document.getElementById('debug-panel');
@@ -197,27 +232,125 @@ setInterval(() => {
   if (dbgGeo) dbgGeo.textContent = String(stats.geometries);
 }, 400);
 
+// ---- Skin Shop View ----
+const shop = new ShopView({
+  storage,
+  audio,
+  onSkinsChanged: () => {
+    shop.refreshCoins();
+  },
+});
+
+// ---- Saved History Replay Modal ----
+const historyReplayModal = document.getElementById('history-replay-modal');
+const historyReplayTitle = document.getElementById('history-replay-title');
+const historyReplayMeta = document.getElementById('history-replay-meta');
+const historyReplayMovesEl = document.getElementById('history-replay-moves');
+const historyBoardView = new BoardView(document.getElementById('history-replay-board'));
+let historyReplayState = { moves: [], index: 0 };
+
+function openHistoryReplay(matchEntry) {
+  if (!matchEntry || !Array.isArray(matchEntry.moves) || matchEntry.moves.length === 0) return;
+  historyReplayState = {
+    moves: matchEntry.moves,
+    index: matchEntry.moves.length - 1,
+  };
+  historyBoardView.setPerspective(matchEntry.localPlayerColor || 'w');
+  historyBoardView.setSkins('w', storage.getEconomy().equippedSkins);
+  historyBoardView.setSkins('b', DEFAULT_EQUIPPED_SKINS);
+  if (historyReplayTitle) {
+    historyReplayTitle.textContent = `Rever partida vs ${matchEntry.opponentName || 'Oponente'}`;
+  }
+  if (historyReplayMeta) {
+    historyReplayMeta.textContent = `${matchEntry.score?.totalMoves ?? 0} lances • Duelos ${matchEntry.score?.whiteDuelWins ?? 0}×${matchEntry.score?.blackDuelWins ?? 0}`;
+  }
+  renderHistoryReplayFrame();
+  historyReplayModal?.classList.remove('hidden');
+}
+
+function renderHistoryReplayFrame() {
+  const { moves, index } = historyReplayState;
+  const entry = moves[index];
+  if (entry?.fen) {
+    historyBoardView.renderFromFen(entry.fen, entry.lastMove || null);
+  }
+  if (historyReplayMovesEl) {
+    historyReplayMovesEl.innerHTML = '';
+    moves.forEach((m, idx) => {
+      if (idx === 0) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `move-pill ${idx === index ? 'active' : ''} ${m.duel ? 'duel-move' : ''}`;
+      btn.textContent = `${m.ply}. ${m.notation}${m.duel ? '⚔' : ''}`;
+      btn.addEventListener('click', () => {
+        historyReplayState.index = idx;
+        renderHistoryReplayFrame();
+      });
+      historyReplayMovesEl.appendChild(btn);
+    });
+  }
+}
+
+document.getElementById('btn-close-history-replay')?.addEventListener('click', () => {
+  historyReplayModal?.classList.add('hidden');
+});
+document.getElementById('btn-hreplay-first')?.addEventListener('click', () => {
+  historyReplayState.index = 0;
+  renderHistoryReplayFrame();
+});
+document.getElementById('btn-hreplay-prev')?.addEventListener('click', () => {
+  historyReplayState.index = Math.max(0, historyReplayState.index - 1);
+  renderHistoryReplayFrame();
+});
+document.getElementById('btn-hreplay-next')?.addEventListener('click', () => {
+  historyReplayState.index = Math.min(historyReplayState.moves.length - 1, historyReplayState.index + 1);
+  renderHistoryReplayFrame();
+});
+document.getElementById('btn-hreplay-last')?.addEventListener('click', () => {
+  historyReplayState.index = historyReplayState.moves.length - 1;
+  renderHistoryReplayFrame();
+});
+
 // ---- Lobby View ----
 const lobby = new LobbyView({
   onCreateRoom: () => {
     audio.unlock();
+    const curPrefs = storage.getPreferences();
+    const mySkins = storage.getEconomy().equippedSkins;
     session.isBotMode = false;
-    const nick = storage.getPreferences().nickname;
-    const code = network.createRoom(nick);
-    session.roomCode = code;
     session.role = 'host';
     session.localColor = 'w';
+    session.matchRules = {
+      enabledMinigames: [...curPrefs.enabledMinigames],
+      selectionMode: curPrefs.selectionMode === 'choose' ? 'random' : curPrefs.selectionMode,
+    };
+    session.skins.w = sanitizeEquippedSkins(mySkins);
+    session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
+
+    const code = network.createRoom(curPrefs.nickname, {
+      equippedSkins: session.skins.w,
+      matchRules: session.matchRules,
+    });
+    session.roomCode = code;
+    shop.setLocked(true); // Skins locked once room is created!
     lobby.showWaiting(code, 'Compartilhe o código ou link. Aguardando oponente...');
   },
   onJoinRoom: (code) => {
     audio.unlock();
+    const curPrefs = storage.getPreferences();
+    const mySkins = storage.getEconomy().equippedSkins;
     session.isBotMode = false;
+    session.role = 'guest';
+    session.localColor = 'b';
+    session.skins.b = sanitizeEquippedSkins(mySkins);
+    session.skins.w = { ...DEFAULT_EQUIPPED_SKINS };
+
     try {
-      const nick = storage.getPreferences().nickname;
-      const clean = network.joinRoom(code, nick);
+      const clean = network.joinRoom(code, curPrefs.nickname, {
+        equippedSkins: session.skins.b,
+      });
       session.roomCode = clean;
-      session.role = 'guest';
-      session.localColor = 'b';
+      shop.setLocked(true); // Skins locked once joining a room!
       lobby.showWaiting(clean, 'Conectando à sala via WebRTC...');
     } catch (err) {
       showBanner(err.message || 'Erro ao entrar na sala.');
@@ -226,6 +359,7 @@ const lobby = new LobbyView({
   onPlayBot: (difficulty) => {
     audio.unlock();
     network.leaveRoom();
+    const curPrefs = storage.getPreferences();
     const diff = BOT_DIFFICULTIES[difficulty] ? difficulty : 'medium';
     session.isBotMode = true;
     session.botDifficulty = diff;
@@ -233,10 +367,17 @@ const lobby = new LobbyView({
     session.localColor = 'w';
     session.roomCode = 'SOLO';
     session.opponentName = `Bot (${BOT_DIFFICULTIES[diff].label})`;
+    session.matchRules = {
+      enabledMinigames: [...curPrefs.enabledMinigames],
+      selectionMode: curPrefs.selectionMode === 'vote' ? 'choose' : curPrefs.selectionMode,
+    };
+    session.skins.w = sanitizeEquippedSkins(storage.getEconomy().equippedSkins);
+    session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
     startNewMatch();
   },
   onCancelRoom: () => {
     network.leaveRoom();
+    shop.setLocked(false);
     lobby.showInitial();
   },
   onUpdatePreferences: (partial) => {
@@ -249,12 +390,14 @@ const lobby = new LobbyView({
     storage.clearMatchHistory();
     lobby.renderHistory([]);
   },
+  onReplayHistoryMatch: (entry) => {
+    openHistoryReplay(entry);
+  },
 });
 
 lobby.applyPreferences(prefs);
 lobby.renderHistory(storage.getMatchHistory());
 
-// Prefill ?sala=XXXX if present in URL
 const urlSala = new URLSearchParams(window.location.search).get('sala');
 if (urlSala) {
   lobby.prefillRoomCode(urlSala);
@@ -308,11 +451,14 @@ document.getElementById('btn-rematch')?.addEventListener('click', () => {
 const returnToLobby = () => {
   clearTimeout(session.botMoveTimer);
   session.botMoveTimer = null;
+  clearPendingVote();
   session.isBotMode = false;
   cleanupDuel();
   roulette.cancel();
   network.leaveRoom();
   disconnectModal?.classList.add('hidden');
+  shop.setLocked(false);
+  shop.refreshCoins();
   lobby.showInitial();
   lobby.renderHistory(storage.getMatchHistory());
   fsm.forceLobby();
@@ -321,22 +467,94 @@ const returnToLobby = () => {
 document.getElementById('btn-back-lobby')?.addEventListener('click', returnToLobby);
 document.getElementById('btn-disconnect-lobby')?.addEventListener('click', returnToLobby);
 
+// ---- Live Move Log & Replay Controls ----
+function isViewingHistory() {
+  return session.replayIndex < session.moveLog.length - 1;
+}
+
+function recordMoveSnapshot(notation, fen, lastMove = null, duel = false) {
+  const wasLive = !isViewingHistory();
+  session.moveLog.push({
+    ply: session.moveLog.length,
+    notation: notation || (lastMove ? `${lastMove.from}→${lastMove.to}` : 'Lance'),
+    fen,
+    lastMove,
+    duel,
+  });
+  if (wasLive) {
+    session.replayIndex = session.moveLog.length - 1;
+  }
+}
+
+function setReplayIndex(idx) {
+  if (session.moveLog.length === 0) return;
+  session.replayIndex = Math.max(0, Math.min(session.moveLog.length - 1, idx));
+  renderBoardChrome();
+}
+
+btnReplayFirst?.addEventListener('click', () => setReplayIndex(0));
+btnReplayPrev?.addEventListener('click', () => setReplayIndex(session.replayIndex - 1));
+btnReplayNext?.addEventListener('click', () => setReplayIndex(session.replayIndex + 1));
+btnReplayLive?.addEventListener('click', () => setReplayIndex(session.moveLog.length - 1));
+btnReturnLive?.addEventListener('click', () => setReplayIndex(session.moveLog.length - 1));
+
+function renderMoveHistoryPanel() {
+  const total = session.moveLog.length;
+  const idx = session.replayIndex;
+  const viewingOld = isViewingHistory();
+
+  if (btnReplayFirst) btnReplayFirst.disabled = idx <= 0;
+  if (btnReplayPrev) btnReplayPrev.disabled = idx <= 0;
+  if (btnReplayNext) btnReplayNext.disabled = idx >= total - 1;
+  if (btnReplayLive) btnReplayLive.disabled = idx >= total - 1;
+
+  if (replayBannerEl) {
+    replayBannerEl.classList.toggle('hidden', !viewingOld);
+    if (viewingOld && replayBannerTextEl) {
+      replayBannerTextEl.textContent = `Revendo lance ${idx}/${total - 1}`;
+    }
+  }
+
+  if (!moveListEl) return;
+  moveListEl.innerHTML = '';
+  for (let i = 1; i < total; i++) {
+    const m = session.moveLog[i];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `move-pill ${i === idx ? 'active' : ''} ${m.duel ? 'duel-move' : ''}`;
+    btn.textContent = `${i}. ${m.notation}${m.duel ? '⚔' : ''}`;
+    btn.addEventListener('click', () => setReplayIndex(i));
+    moveListEl.appendChild(btn);
+  }
+  if (!viewingOld) {
+    moveListEl.scrollTop = moveListEl.scrollHeight;
+  }
+}
+
 // ---- Match Lifecycle ----
 function startNewMatch() {
   clearTimeout(session.botMoveTimer);
   session.botMoveTimer = null;
+  clearPendingVote();
   cleanupDuel();
   roulette.cancel();
   chess.reset();
   boardView.clearSelection();
   boardView.setPerspective(session.localColor);
+  boardView.setSkins('w', session.skins.w);
+  boardView.setSkins('b', session.skins.b);
 
   session.matchId = `match_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
   session.matchStartedAt = Date.now();
+  session.coinsEarnedThisMatch = 0;
   session.stats = { whiteDuelWins: 0, blackDuelWins: 0, totalDuels: 0 };
   session.rematchRequestedByLocal = false;
   session.rematchRequestedByPeer = false;
   session.awaitingMoveConfirmation = false;
+  session.moveLog = [
+    { ply: 0, notation: 'Início', fen: chess.getFen(), lastMove: null, duel: false },
+  ];
+  session.replayIndex = 0;
 
   if (boardRoomCodeEl) boardRoomCodeEl.textContent = session.roomCode || '----';
   if (boardConnStatusEl) {
@@ -394,18 +612,31 @@ function renderBoardChrome() {
     turnIndicatorEl.classList.toggle('your-turn', myTurn);
   }
 
-  boardView.render(chess);
+  boardView.setSkins('w', session.skins.w);
+  boardView.setSkins('b', session.skins.b);
+
+  if (isViewingHistory()) {
+    const snap = session.moveLog[session.replayIndex];
+    boardView.renderFromFen(snap.fen, snap.lastMove);
+  } else {
+    boardView.render(chess);
+  }
+  renderMoveHistoryPanel();
 }
 
 // ---- Chess Board Interaction ----
 function handleBoardSquareClick(sq) {
   if (fsm.getPhase() !== PHASES.BOARD) return;
+  if (isViewingHistory()) {
+    // Jump back to live board on click
+    setReplayIndex(session.moveLog.length - 1);
+    return;
+  }
   if (session.awaitingMoveConfirmation) return;
   if (chess.getTurn() !== session.localColor) return;
 
   const selected = boardView.selectedSquare;
 
-  // If clicking a legal target of the currently selected piece
   if (selected && boardView.legalTargets.has(sq)) {
     const moveCheck = chess.inspectMove(selected, sq, 'q');
     boardView.clearSelection();
@@ -417,7 +648,6 @@ function handleBoardSquareClick(sq) {
     if (session.role === 'host') {
       handleHostAuthoritativeMove(selected, sq, 'q');
     } else {
-      // Guest sends move intention to Host for validation
       session.awaitingMoveConfirmation = true;
       network.send('chess_move', { from: selected, to: sq, promotion: 'q' });
       renderBoardChrome();
@@ -425,7 +655,6 @@ function handleBoardSquareClick(sq) {
     return;
   }
 
-  // Otherwise select own piece
   const piece = chess.getPiece(sq);
   if (piece && piece.color === session.localColor) {
     if (selected === sq) {
@@ -440,8 +669,115 @@ function handleBoardSquareClick(sq) {
   renderBoardChrome();
 }
 
+function getEnabledMinigamePool() {
+  const pool = session.matchRules?.enabledMinigames;
+  if (Array.isArray(pool) && pool.length > 0) return pool;
+  return CONFIG.ACTIVE_MINIGAMES;
+}
+
+function clearPendingVote() {
+  if (session.pendingVote?.timerId) {
+    clearTimeout(session.pendingVote.timerId);
+  }
+  session.pendingVote = null;
+}
+
+function hostInitiateDuelSelection(pending, forcedMinigameId = null) {
+  const pool = getEnabledMinigamePool();
+  const mode = session.matchRules?.selectionMode || 'random';
+
+  // Forced minigame (e.g. Checkmate Duel -> FPS Arena) or only 1 minigame enabled
+  if (forcedMinigameId || pool.length === 1) {
+    hostLaunchDuel(pending, forcedMinigameId || pool[0]);
+    return;
+  }
+
+  // Solo Direct Choice vs Bot
+  if (session.isBotMode && mode === 'choose') {
+    chess.pendingCapture = pending;
+    fsm.transition(PHASES.ROULETTE);
+    roulette.openChoice({
+      enabledMinigames: pool,
+      pendingCapture: pending,
+      onPick: (pickedId) => {
+        if (fsm.getPhase() !== PHASES.ROULETTE) return;
+        startDuelArena({
+          minigameId: pickedId,
+          seed: Math.floor(Math.random() * 1_000_000_000),
+          pendingCapture: pending,
+          durationSec: CONFIG.DUEL_DURATION_SEC,
+        });
+      },
+    });
+    return;
+  }
+
+  // P2P Voting mode
+  if (!session.isBotMode && mode === 'vote') {
+    clearPendingVote();
+    const votePayload = {
+      type: 'DUEL_VOTE_START',
+      enabledMinigames: pool,
+      pendingCapture: pending,
+    };
+    network.send('duel_lifecycle', votePayload);
+
+    session.pendingVote = {
+      pendingCapture: pending,
+      pool,
+      votes: { w: null, b: null },
+      timerId: setTimeout(() => hostFinalizeVote(), CONFIG.VOTE_DURATION_MS),
+    };
+
+    fsm.transition(PHASES.ROULETTE);
+    roulette.openVote({
+      enabledMinigames: pool,
+      pendingCapture: pending,
+      onVote: (pickedId) => {
+        if (!session.pendingVote) return;
+        session.pendingVote.votes.w = pickedId;
+        if (session.pendingVote.votes.b) {
+          hostFinalizeVote();
+        }
+      },
+    });
+    return;
+  }
+
+  // Default: Random Roulette
+  hostLaunchDuel(pending);
+}
+
+function hostFinalizeVote() {
+  const pv = session.pendingVote;
+  if (!pv) return;
+  clearPendingVote();
+
+  const candidates = [pv.votes.w, pv.votes.b].filter((id) => id && pv.pool.includes(id));
+  let chosen;
+  if (candidates.length === 2) {
+    chosen = candidates[Math.random() < 0.5 ? 0 : 1];
+  } else if (candidates.length === 1) {
+    chosen = candidates[0];
+  } else {
+    chosen = pv.pool[Math.floor(Math.random() * pv.pool.length)];
+  }
+
+  const seed = Math.floor(Math.random() * 1_000_000_000);
+  const payload = {
+    type: 'DUEL_START',
+    minigameId: chosen,
+    seed,
+    pendingCapture: pv.pendingCapture,
+    durationSec: CONFIG.DUEL_DURATION_SEC,
+    skipRouletteSpin: true,
+  };
+  network.send('duel_lifecycle', payload);
+  startDuelArena(payload);
+}
+
 function hostLaunchDuel(pending, forcedMinigameId = null) {
-  const pool = CONFIG.ACTIVE_MINIGAMES;
+  const pool = getEnabledMinigamePool();
   const minigameId = forcedMinigameId || pool[Math.floor(Math.random() * pool.length)];
   const seed = Math.floor(Math.random() * 1_000_000_000);
 
@@ -451,8 +787,11 @@ function hostLaunchDuel(pending, forcedMinigameId = null) {
     seed,
     pendingCapture: pending,
     durationSec: CONFIG.DUEL_DURATION_SEC,
+    enabledMinigames: pool,
   };
-  network.send('duel_lifecycle', payload);
+  if (!session.isBotMode) {
+    network.send('duel_lifecycle', payload);
+  }
   beginRouletteAndDuel(payload);
 }
 
@@ -470,25 +809,29 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q') {
 
   if (check.isCapture) {
     const pending = chess.setPendingCapture(from, to, promotion);
-    hostLaunchDuel(pending);
+    hostInitiateDuelSelection(pending);
     return;
   }
 
   // Simple non-capture move
+  const sanNotation = check.move?.san || `${from}→${to}`;
   const res = chess.applySimpleMove(from, to, promotion);
   if (!res.ok) return;
 
+  recordMoveSnapshot(sanNotation, res.fen, res.lastMove, false);
   audio.playMove();
-  network.send('chess_move', {
-    accepted: true,
-    fen: res.fen,
-    lastMove: res.lastMove,
-    holdGameOver: Boolean(res.possibleCheckmate),
-  });
+  if (!session.isBotMode) {
+    network.send('chess_move', {
+      accepted: true,
+      fen: res.fen,
+      lastMove: res.lastMove,
+      notation: sanNotation,
+      holdGameOver: Boolean(res.possibleCheckmate),
+    });
+  }
 
   renderBoardChrome();
 
-  // "Xeque-Mate Possível": give the King a survival duel in FPS Arena!
   if (res.possibleCheckmate) {
     setTimeout(() => {
       if (fsm.getPhase() === PHASES.BOARD) {
@@ -515,6 +858,7 @@ function beginRouletteAndDuel(duelConfig) {
   fsm.transition(PHASES.ROULETTE);
   roulette.spin({
     minigameId: duelConfig.minigameId,
+    enabledMinigames: duelConfig.enabledMinigames || getEnabledMinigamePool(),
     pendingCapture: duelConfig.pendingCapture,
     isTouch: input.isTouchDevice,
     onComplete: () => {
@@ -524,17 +868,41 @@ function beginRouletteAndDuel(duelConfig) {
   });
 }
 
+function getFighterPieces(pendingCapture) {
+  const p = pendingCapture || {};
+  const atkColor = p.attackerColor || 'w';
+  const wPiece = atkColor === 'w' ? (p.attackerPiece || 'p') : (p.defenderPiece || 'p');
+  const bPiece = atkColor === 'b' ? (p.attackerPiece || 'p') : (p.defenderPiece || 'p');
+  return { w: wPiece, b: bPiece };
+}
+
 function startDuelArena(duelConfig) {
   fsm.transition(PHASES.DUEL);
 
-  const { scene, camera } = arena.createFreshScene(
-    duelConfig.minigameId === 'drag_race'
-      ? { fogNear: 45, fogFar: 180 }
-      : { fogNear: 36, fogFar: 135 }
-  );
+  const fogCfg =
+    duelConfig.minigameId === 'drag_race' || duelConfig.minigameId === 'kart_race'
+      ? { fogNear: 55, fogFar: 200 }
+      : { fogNear: 36, fogFar: 135 };
+
+  const { scene, camera } = arena.createFreshScene(fogCfg);
 
   const localPrefs = storage.getPreferences();
-  hud.setPlayerNames(localPrefs.nickname, session.opponentName);
+  const fighters = getFighterPieces(duelConfig.pendingCapture);
+  const localPiece = fighters[session.localColor];
+  const remoteColor = session.localColor === 'w' ? 'b' : 'w';
+  const remotePiece = fighters[remoteColor];
+  const localSkin = session.skins[session.localColor]?.[localPiece] || 'classic';
+  const remoteSkin = session.skins[remoteColor]?.[remotePiece] || 'classic';
+
+  // Display fighting pieces + their equipped skins in top HUD for EVERY minigame!
+  hud.setDuelFighters({
+    localPieceSvg: createPieceSvg(localPiece, session.localColor, localSkin, ''),
+    localPieceName: PIECE_NAMES[localPiece] || 'Peça',
+    localName: localPrefs.nickname,
+    remotePieceSvg: createPieceSvg(remotePiece, remoteColor, remoteSkin, ''),
+    remotePieceName: PIECE_NAMES[remotePiece] || 'Peça',
+    remoteName: session.opponentName,
+  });
   hud.updateTimer(duelConfig.durationSec || CONFIG.DUEL_DURATION_SEC);
 
   const duelCtx = {
@@ -556,18 +924,31 @@ function startDuelArena(duelConfig) {
     },
   };
 
-  const instance =
-    duelConfig.minigameId === 'drag_race'
-      ? new DragRaceMinigame(duelCtx)
-      : new FpsHitscanMinigame(duelCtx);
+  let instance;
+  if (duelConfig.minigameId === 'drag_race') {
+    instance = new DragRaceMinigame(duelCtx);
+  } else if (duelConfig.minigameId === 'archery') {
+    instance = new ArcheryMinigame(duelCtx);
+  } else if (duelConfig.minigameId === 'kart_race') {
+    instance = new KartRaceMinigame(duelCtx);
+  } else {
+    instance = new FpsHitscanMinigame(duelCtx);
+  }
 
   instance.init();
 
-  const botController = session.isBotMode
-    ? duelConfig.minigameId === 'drag_race'
-      ? new DragBotController(instance, session.botDifficulty)
-      : new FpsBotController(instance, session.botDifficulty)
-    : null;
+  let botController = null;
+  if (session.isBotMode) {
+    if (duelConfig.minigameId === 'drag_race') {
+      botController = new DragBotController(instance, session.botDifficulty);
+    } else if (duelConfig.minigameId === 'archery') {
+      botController = new ArcheryBotController(instance, session.botDifficulty);
+    } else if (duelConfig.minigameId === 'kart_race') {
+      botController = new KartBotController(instance, session.botDifficulty);
+    } else {
+      botController = new FpsBotController(instance, session.botDifficulty);
+    }
+  }
 
   const duelState = {
     minigameId: duelConfig.minigameId,
@@ -596,7 +977,6 @@ function startDuelArena(duelConfig) {
 
     const frameInput = input.poll();
 
-    // 3-2-1 countdown phase
     let locked = false;
     if (d.countdownLeft > 0) {
       locked = true;
@@ -630,7 +1010,6 @@ function startDuelArena(duelConfig) {
 
     d.instance.update(dt, frameInput, d.remoteState, { locked });
 
-    // 25 Hz state broadcast (P2P only)
     if (!session.isBotMode) {
       const now = performance.now();
       if (now - d.lastSyncAt >= syncIntervalMs) {
@@ -650,13 +1029,20 @@ function hostConcludeDuel(winnerColor, reason) {
   else session.stats.blackDuelWins += 1;
   session.stats.totalDuels += 1;
 
-  const resolved = chess.resolveDuelOutcome(winnerColor, d.pendingCapture);
+  const p = d.pendingCapture || {};
+  const resolved = chess.resolveDuelOutcome(winnerColor, p);
   const nextKingDuel = resolved.possibleCheckmate || resolved.followUpDuel || null;
+
+  const notation =
+    winnerColor === p.attackerColor
+      ? `${p.from}×${p.to}`
+      : `${p.from}✗`;
 
   const endPayload = {
     type: 'DUEL_END',
     winnerColor,
     reason,
+    notation,
     resultingFen: resolved.fen || chess.getFen(),
     lastMove: resolved.lastMove || null,
     gameOver: nextKingDuel ? { over: false } : (resolved.gameOver || { over: false }),
@@ -675,23 +1061,35 @@ function applyDuelEndAndReturn(payload, hostNextKingDuel = null) {
   if (d) d.ending = true;
 
   const didWinDuel = payload.winnerColor === session.localColor;
-  if (didWinDuel) audio.playVictory();
-  else audio.playDefeat();
+  if (didWinDuel) {
+    audio.playVictory();
+    storage.addCoins(CONFIG.COINS_PER_DUEL_WIN);
+    session.coinsEarnedThisMatch += CONFIG.COINS_PER_DUEL_WIN;
+    shop.refreshCoins();
+  } else {
+    audio.playDefeat();
+  }
 
-  hud.showBanner(didWinDuel ? 'VOCÊ VENCEU O DUELO!' : 'OPONENTE VENCEU O DUELO!', 1400);
+  hud.showBanner(
+    didWinDuel ? `VOCÊ VENCEU O DUELO! (+${CONFIG.COINS_PER_DUEL_WIN} 🪙)` : 'OPONENTE VENCEU O DUELO!',
+    1400
+  );
 
   if (payload.stats) {
     session.stats = { ...session.stats, ...payload.stats };
   }
 
-  // Sync authoritative board FEN
   if (session.role === 'guest' && payload.resultingFen) {
     try {
       chess.loadFen(payload.resultingFen, payload.lastMove || null);
       chess.movesCount += 1;
     } catch {
-      // King eliminated terminal FEN -> handled by gameOver below
+      // King eliminated terminal FEN
     }
+  }
+
+  if (payload.resultingFen) {
+    recordMoveSnapshot(payload.notation || 'Duelo', payload.resultingFen, payload.lastMove, true);
   }
 
   setTimeout(() => {
@@ -722,14 +1120,26 @@ function cleanupDuel() {
   session.activeDuel = null;
 }
 
-// ---- Game Over & Local History ----
+// ---- Game Over, Coins & Local History ----
 function endMatch(winner, reason) {
+  clearTimeout(session.botMoveTimer);
+  clearPendingVote();
   cleanupDuel();
   roulette.cancel();
 
   const durationSeconds = session.matchStartedAt
     ? Math.max(1, Math.round((Date.now() - session.matchStartedAt) / 1000))
     : 0;
+
+  const bonus =
+    winner === 'draw'
+      ? CONFIG.COINS_MATCH_DRAW
+      : winner === session.localColor
+        ? CONFIG.COINS_MATCH_WIN
+        : CONFIG.COINS_MATCH_COMPLETE;
+  storage.addCoins(bonus);
+  session.coinsEarnedThisMatch += bonus;
+  shop.refreshCoins();
 
   storage.saveMatchResult({
     id: session.matchId || `match_${Date.now()}`,
@@ -744,6 +1154,7 @@ function endMatch(winner, reason) {
       blackDuelWins: session.stats.blackDuelWins,
       totalMoves: chess.movesCount,
     },
+    moves: session.moveLog,
   });
 
   if (winner === session.localColor) audio.playVictory();
@@ -758,6 +1169,7 @@ function endMatch(winner, reason) {
     whiteDuelWins: session.stats.whiteDuelWins,
     blackDuelWins: session.stats.blackDuelWins,
     peerConnected: session.isBotMode || network.connected,
+    coinsEarned: session.coinsEarnedThisMatch,
   });
 
   fsm.transition(PHASES.GAME_OVER);
@@ -786,6 +1198,7 @@ network.on('peer_disconnected', ({ reason }) => {
     return;
   }
   if (fsm.getPhase() !== PHASES.LOBBY) {
+    clearPendingVote();
     cleanupDuel();
     roulette.cancel();
     if (disconnectMsgEl) disconnectMsgEl.textContent = reason || 'A conexão P2P foi encerrada.';
@@ -799,9 +1212,23 @@ network.on('handshake', (data) => {
   }
   if (typeof data.nickname === 'string' && data.nickname.trim()) {
     session.opponentName = data.nickname.trim().slice(0, 18);
-    if (fsm.getPhase() === PHASES.BOARD) {
-      renderBoardChrome();
-    }
+  }
+  // Load opponent's per-piece skins!
+  const oppColor = session.localColor === 'w' ? 'b' : 'w';
+  if (data.equippedSkins && typeof data.equippedSkins === 'object') {
+    session.skins[oppColor] = sanitizeEquippedSkins(data.equippedSkins);
+  }
+  // Guest adopts Host's pre-match minigame rules
+  if (session.role === 'guest' && data.matchRules && typeof data.matchRules === 'object') {
+    session.matchRules = {
+      enabledMinigames: Array.isArray(data.matchRules.enabledMinigames)
+        ? data.matchRules.enabledMinigames
+        : [...CONFIG.ACTIVE_MINIGAMES],
+      selectionMode: data.matchRules.selectionMode || 'random',
+    };
+  }
+  if (fsm.getPhase() === PHASES.BOARD) {
+    renderBoardChrome();
   }
 });
 
@@ -809,7 +1236,6 @@ network.on('chess_move', (data) => {
   if (fsm.getPhase() !== PHASES.BOARD) return;
 
   if (session.role === 'host') {
-    // Guest requested a move -> validate authoritatively
     if (typeof data.from === 'string' && typeof data.to === 'string') {
       if (chess.getTurn() !== 'b') {
         network.send('chess_move', { accepted: false, reason: 'NOT_YOUR_TURN', fen: chess.getFen() });
@@ -818,12 +1244,12 @@ network.on('chess_move', (data) => {
       handleHostAuthoritativeMove(data.from, data.to, data.promotion || 'q');
     }
   } else {
-    // Guest receives confirmation or rejection from Host
     session.awaitingMoveConfirmation = false;
     if (data.accepted && typeof data.fen === 'string') {
       try {
         chess.loadFen(data.fen, data.lastMove || null);
         chess.movesCount += 1;
+        recordMoveSnapshot(data.notation || '', data.fen, data.lastMove || null, false);
         audio.playMove();
         renderBoardChrome();
         if (!data.holdGameOver) {
@@ -846,9 +1272,32 @@ network.on('chess_move', (data) => {
 });
 
 network.on('duel_lifecycle', (data) => {
-  if (data.type === 'DUEL_START' && session.role === 'guest') {
+  if (data.type === 'DUEL_VOTE_START' && session.role === 'guest') {
     if (fsm.getPhase() !== PHASES.BOARD) return;
-    beginRouletteAndDuel(data);
+    session.awaitingMoveConfirmation = false;
+    boardView.clearSelection();
+    chess.pendingCapture = data.pendingCapture;
+    fsm.transition(PHASES.ROULETTE);
+    roulette.openVote({
+      enabledMinigames: data.enabledMinigames || getEnabledMinigamePool(),
+      pendingCapture: data.pendingCapture,
+      onVote: (pickedId) => {
+        network.send('duel_lifecycle', { type: 'DUEL_VOTE_CAST', minigameId: pickedId });
+      },
+    });
+  } else if (data.type === 'DUEL_VOTE_CAST' && session.role === 'host') {
+    if (!session.pendingVote) return;
+    session.pendingVote.votes.b = data.minigameId;
+    if (session.pendingVote.votes.w) {
+      hostFinalizeVote();
+    }
+  } else if (data.type === 'DUEL_START' && session.role === 'guest') {
+    if (fsm.getPhase() !== PHASES.BOARD && fsm.getPhase() !== PHASES.ROULETTE) return;
+    if (data.skipRouletteSpin) {
+      startDuelArena(data);
+    } else {
+      beginRouletteAndDuel(data);
+    }
   } else if (data.type === 'DUEL_END' && session.role === 'guest') {
     if (fsm.getPhase() !== PHASES.DUEL && fsm.getPhase() !== PHASES.ROULETTE) return;
     applyDuelEndAndReturn(data);
@@ -859,7 +1308,6 @@ network.on('duel_state', (data) => {
   const d = session.activeDuel;
   if (!d || fsm.getPhase() !== PHASES.DUEL) return;
   if (typeof data.t !== 'number' || !Number.isFinite(data.t)) return;
-  // Discard out-of-order packets
   if (data.t <= d.lastRemoteTimestamp) return;
   d.lastRemoteTimestamp = data.t;
   d.remoteState = data;

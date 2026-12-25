@@ -4,29 +4,36 @@
 
 export const CONFIG = Object.freeze({
   APP_ID: 'chess-fps-arena-branca-v1',
-  PROTOCOL_VERSION: 1,
+  PROTOCOL_VERSION: 2,
   STORAGE_KEY: 'chess_fps_storage_v1',
   STORAGE_SCHEMA_VERSION: 1,
   MAX_HISTORY_ITEMS: 30,
 
   // Timing
   ROULETTE_DURATION_MS: 2000,
+  VOTE_DURATION_MS: 5500,
   DUEL_DURATION_SEC: 30,
   DUEL_SYNC_HZ: 25,
   HEARTBEAT_INTERVAL_MS: 2000,
   PEER_TIMEOUT_MS: 5500,
   JOIN_TIMEOUT_MS: 20000,
 
-  // Enabled MVP Minigames
-  ACTIVE_MINIGAMES: ['fps_hitscan', 'drag_race'],
+  // Economy rewards
+  COINS_PER_DUEL_WIN: 15,
+  COINS_MATCH_WIN: 50,
+  COINS_MATCH_DRAW: 20,
+  COINS_MATCH_COMPLETE: 15,
+
+  // Enabled Minigames (4 total!)
+  ACTIVE_MINIGAMES: ['fps_hitscan', 'drag_race', 'archery', 'kart_race'],
 
   MINIGAME_META: {
     fps_hitscan: {
       id: 'fps_hitscan',
       title: 'TIRO NORMAL',
-      subtitle: 'Arena FPS Hitscan • 100 HP',
-      controlsPC: 'WASD: Mover • Mouse: Mirar • Clique: Atirar',
-      controlsMobile: 'Joystick Esq.: Mover • Arrastar Dir.: Mirar • Botão Vermelho: Atirar',
+      subtitle: 'Arena FPS 72m • Arma por Peça',
+      controlsPC: 'WASD: Mover • Mouse: Mirar • Esq.: Atirar • Dir.: Mirar (ADS)',
+      controlsMobile: 'Joystick: Mover • Arrastar: Mirar • MIRAR (ADS) • ATIRAR',
     },
     drag_race: {
       id: 'drag_race',
@@ -34,6 +41,20 @@ export const CONFIG = Object.freeze({
       subtitle: 'Drag Race 250m • Câmbio + Nitro',
       controlsPC: 'Espaço: Trocar Marcha (Zona Verde) • Shift: Nitro • A/D: Desviar',
       controlsMobile: 'Botão Vermelho: Marcha • Botão Preto: Nitro • ◀ ▶: Desviar',
+    },
+    archery: {
+      id: 'archery',
+      title: 'TIRO COM ARCO',
+      subtitle: 'Flecha Parabólica • 2 Acertos',
+      controlsPC: 'WASD: Mover • Segurar Clique: Tensionar Arco • Soltar: Disparar',
+      controlsMobile: 'Joystick: Mover • Segurar ATIRAR: Tensionar • Soltar: Disparar',
+    },
+    kart_race: {
+      id: 'kart_race',
+      title: 'CORRIDA KART',
+      subtitle: 'Circuito Oval • 2 Voltas + Turbo',
+      controlsPC: 'A/D: Virar • W: Acelerar • Espaço/Shift: Turbo',
+      controlsMobile: '◀ ▶: Virar • Botão Vermelho: Turbo',
     },
   },
 

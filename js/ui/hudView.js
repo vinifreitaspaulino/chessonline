@@ -27,6 +27,8 @@ export class HudView {
     // Top duel HUD
     this.localLabel = document.getElementById('hud-local-label');
     this.remoteLabel = document.getElementById('hud-remote-label');
+    this.localPieceIcon = document.getElementById('hud-local-piece-icon');
+    this.remotePieceIcon = document.getElementById('hud-remote-piece-icon');
     this.localBar = document.getElementById('hud-local-bar');
     this.remoteBar = document.getElementById('hud-remote-bar');
     this.localVal = document.getElementById('hud-local-val');
@@ -38,7 +40,7 @@ export class HudView {
     this.countdownEl = document.getElementById('hud-countdown');
     this.bannerEl = document.getElementById('hud-banner');
 
-    // FPS elements
+    // FPS / Archery elements
     this.fpsRoot = document.getElementById('hud-fps');
     this.weaponBadge = document.getElementById('hud-weapon-badge');
     this.crosshair = document.getElementById('crosshair');
@@ -60,6 +62,7 @@ export class HudView {
     // Game Over elements
     this.goTitle = document.getElementById('gameover-title');
     this.goReason = document.getElementById('gameover-reason');
+    this.goCoins = document.getElementById('gameover-coins-earned');
     this.statDuration = document.getElementById('stat-duration');
     this.statMoves = document.getElementById('stat-moves');
     this.statDuels = document.getElementById('stat-duels');
@@ -74,9 +77,28 @@ export class HudView {
   setMode(minigameId) {
     const meta = CONFIG.MINIGAME_META[minigameId];
     if (this.modeName) this.modeName.textContent = meta ? meta.title : 'DUELO';
-    this.fpsRoot?.classList.toggle('hidden', minigameId !== 'fps_hitscan');
+    const isShooter = minigameId === 'fps_hitscan' || minigameId === 'archery';
+    this.fpsRoot?.classList.toggle('hidden', !isShooter);
     this.dragRoot?.classList.toggle('hidden', minigameId !== 'drag_race');
     this.setAdsState(false, false);
+  }
+
+  setDuelFighters({
+    localPieceSvg,
+    localPieceName,
+    localName,
+    remotePieceSvg,
+    remotePieceName,
+    remoteName,
+  }) {
+    if (this.localPieceIcon) this.localPieceIcon.innerHTML = localPieceSvg || '';
+    if (this.remotePieceIcon) this.remotePieceIcon.innerHTML = remotePieceSvg || '';
+    if (this.localLabel) {
+      this.localLabel.textContent = `${(localPieceName || '').toUpperCase()} • ${(localName || 'VOCÊ').toUpperCase()}`;
+    }
+    if (this.remoteLabel) {
+      this.remoteLabel.textContent = `${(remoteName || 'OPONENTE').toUpperCase()} • ${(remotePieceName || '').toUpperCase()}`;
+    }
   }
 
   setWeaponBadge(text, isWideHipfire = false) {
@@ -183,7 +205,7 @@ export class HudView {
     }
   }
 
-  renderGameOver({ winner, localColor, reason, durationSeconds, movesCount, whiteDuelWins, blackDuelWins, peerConnected }) {
+  renderGameOver({ winner, localColor, reason, durationSeconds, movesCount, whiteDuelWins, blackDuelWins, peerConnected, coinsEarned = 0 }) {
     const isDraw = winner === 'draw';
     const didWin = !isDraw && winner === localColor;
 
@@ -192,6 +214,14 @@ export class HudView {
     }
     if (this.goReason) {
       this.goReason.textContent = REASON_LABELS[reason] || reason || 'Partida encerrada';
+    }
+    if (this.goCoins) {
+      if (coinsEarned > 0) {
+        this.goCoins.textContent = `+${coinsEarned} 🪙 moedas ganhas nesta partida!`;
+        this.goCoins.classList.remove('hidden');
+      } else {
+        this.goCoins.classList.add('hidden');
+      }
     }
     if (this.statDuration) this.statDuration.textContent = formatDuration(durationSeconds);
     if (this.statMoves) this.statMoves.textContent = String(movesCount ?? 0);

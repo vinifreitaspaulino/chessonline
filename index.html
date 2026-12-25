@@ -53,7 +53,9 @@
           </div>
         </div>
         <div class="header-actions">
-          <button id="btn-fullscreen-lobby" class="btn btn-ghost btn-sm" type="button" title="Tela cheia">⛶ Tela Cheia</button>
+          <span id="lobby-coins-pill" class="coins-pill" title="Suas moedas">🪙 <strong id="lobby-coins-val">150</strong></span>
+          <button id="btn-open-shop" class="btn btn-dark btn-sm" type="button">Loja</button>
+          <button id="btn-fullscreen-lobby" class="btn btn-ghost btn-sm" type="button" title="Tela cheia">⛶</button>
           <button id="btn-sound-toggle" class="btn btn-ghost btn-sm" type="button" title="Alternar áudio">
             <span id="sound-toggle-label">Som: ON</span>
           </button>
@@ -85,7 +87,7 @@
       </section>
 
       <div class="lobby-grid">
-        <!-- Create / Join Room -->
+        <!-- Create / Join Room + Minigame Rules + Solo Bot -->
         <section class="panel lobby-card" aria-label="Conexão P2P">
           <div class="card-head">
             <h2>Sala Multiplayer P2P</h2>
@@ -93,6 +95,24 @@
           </div>
 
           <div id="lobby-actions-initial" class="lobby-stack">
+            <!-- Pre-Match Minigame Config -->
+            <div class="match-rules-box">
+              <div class="rules-header">
+                <span class="rules-label">MINIGAMES ATIVOS</span>
+                <select id="select-minigame-mode" class="rules-select" aria-label="Modo de seleção de minigame">
+                  <option value="random">Seleção: Aleatório (Roleta)</option>
+                  <option value="vote">Seleção: Votação (P2P)</option>
+                  <option value="choose">Seleção: Escolha (vs Bot)</option>
+                </select>
+              </div>
+              <div class="minigame-chips" id="minigame-pool-chips">
+                <label class="mg-chip"><input type="checkbox" value="fps_hitscan" checked /><span>Tiro Normal</span></label>
+                <label class="mg-chip"><input type="checkbox" value="drag_race" checked /><span>Arrancada</span></label>
+                <label class="mg-chip"><input type="checkbox" value="archery" checked /><span>Tiro com Arco</span></label>
+                <label class="mg-chip"><input type="checkbox" value="kart_race" checked /><span>Corrida Kart</span></label>
+              </div>
+            </div>
+
             <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
               Criar Sala (Jogar de Brancas)
             </button>
@@ -104,7 +124,7 @@
                 id="input-room-code"
                 type="text"
                 maxlength="4"
-                placeholder="CÓDIGO (EX: A7K9)"
+                placeholder="CÓDIGO"
                 autocomplete="off"
                 autocapitalize="characters"
                 spellcheck="false"
@@ -149,7 +169,7 @@
           </div>
 
           <p class="p2p-notice">
-            Conexão direta P2P (WebRTC — LAN automática no mesmo Wi-Fi). Jogue preferencialmente com amigos.
+            Conexão direta P2P (WebRTC — LAN automática no mesmo Wi-Fi). Skins são travadas ao entrar na sala.
           </p>
         </section>
 
@@ -183,50 +203,82 @@
     </header>
 
     <div class="board-layout">
-      <div class="player-bar" id="opponent-bar">
-        <div class="player-id">
-          <span class="piece-dot" id="opponent-color-dot"></span>
-          <span id="opponent-name" class="player-name">Oponente</span>
+      <div class="board-column">
+        <div class="board-stage">
+          <div id="chess-board" class="chess-board" role="grid" aria-label="Tabuleiro 8 por 8"></div>
         </div>
-        <span id="opponent-duels" class="duel-score">0 duelos</span>
       </div>
 
-      <div class="board-stage">
-        <div id="chess-board" class="chess-board" role="grid" aria-label="Tabuleiro 8 por 8"></div>
-      </div>
-
-      <div class="player-bar" id="local-bar">
-        <div class="player-id">
-          <span class="piece-dot" id="local-color-dot"></span>
-          <span id="local-name" class="player-name">Você</span>
+      <aside class="board-sidebar">
+        <div class="player-bar" id="opponent-bar">
+          <div class="player-id">
+            <span class="piece-dot" id="opponent-color-dot"></span>
+            <span id="opponent-name" class="player-name">Oponente</span>
+          </div>
+          <span id="opponent-duels" class="duel-score">0 duelos</span>
         </div>
-        <span id="local-duels" class="duel-score">0 duelos</span>
-      </div>
 
-      <footer class="board-status-bar">
-        <div id="turn-indicator" class="turn-indicator">Turno das Brancas</div>
-        <div id="board-hint" class="board-hint">Casas em vermelho disparam duelo 3D</div>
-      </footer>
+        <div class="player-bar" id="local-bar">
+          <div class="player-id">
+            <span class="piece-dot" id="local-color-dot"></span>
+            <span id="local-name" class="player-name">Você</span>
+          </div>
+          <span id="local-duels" class="duel-score">0 duelos</span>
+        </div>
+
+        <div class="board-status-bar">
+          <div id="turn-indicator" class="turn-indicator">Turno das Brancas</div>
+          <div id="board-hint" class="board-hint">Casas em vermelho disparam duelo 3D</div>
+        </div>
+
+        <!-- Chess.com-style Live Move History & Replay Controls -->
+        <div class="move-history-panel" aria-label="Registro de movimentos">
+          <div class="move-history-head">
+            <span>LANCES DA PARTIDA</span>
+            <div class="replay-controls">
+              <button id="btn-replay-first" class="replay-btn" type="button" title="Início">⏮</button>
+              <button id="btn-replay-prev" class="replay-btn" type="button" title="Lance anterior">◀</button>
+              <button id="btn-replay-next" class="replay-btn" type="button" title="Próximo lance">▶</button>
+              <button id="btn-replay-live" class="replay-btn" type="button" title="Ao vivo">⏭</button>
+            </div>
+          </div>
+          <div id="replay-banner" class="replay-banner hidden">
+            <span id="replay-banner-text">Revendo lance</span>
+            <button id="btn-return-live" class="btn-link" type="button">Voltar ao vivo</button>
+          </div>
+          <div id="move-list" class="move-list"></div>
+        </div>
+      </aside>
     </div>
   </section>
 
-  <!-- ===================== SCREEN 3: ROULETTE ===================== -->
-  <section id="screen-roulette" class="screen overlay-screen" aria-label="Sorteio de Minigame">
+  <!-- ===================== SCREEN 3: ROULETTE / VOTE / CHOOSE ===================== -->
+  <section id="screen-roulette" class="screen overlay-screen" aria-label="Seleção de Minigame">
     <div class="roulette-card">
       <span id="roulette-kicker" class="roulette-kicker">CAPTURA INTERCEPTADA</span>
       <h2 id="roulette-matchup">DUELO 3D</h2>
 
       <div id="roulette-slots" class="roulette-slots">
-        <div class="roulette-slot" data-minigame="fps_hitscan">
+        <button class="roulette-slot" type="button" data-minigame="fps_hitscan">
           <span class="slot-tag">01</span>
           <strong>TIRO NORMAL</strong>
-          <small>Arena FPS • Arma por Peça</small>
-        </div>
-        <div class="roulette-slot" data-minigame="drag_race">
+          <small>Arena FPS 72m • Arma por Peça</small>
+        </button>
+        <button class="roulette-slot" type="button" data-minigame="drag_race">
           <span class="slot-tag">02</span>
           <strong>ARRANCADA</strong>
           <small>Drag Race 250m • Câmbio + Nitro</small>
-        </div>
+        </button>
+        <button class="roulette-slot" type="button" data-minigame="archery">
+          <span class="slot-tag">03</span>
+          <strong>TIRO COM ARCO</strong>
+          <small>Flecha Parabólica • 2 Acertos</small>
+        </button>
+        <button class="roulette-slot" type="button" data-minigame="kart_race">
+          <span class="slot-tag">04</span>
+          <strong>CORRIDA KART</strong>
+          <small>Circuito Oval • 2 Voltas</small>
+        </button>
       </div>
 
       <div id="roulette-controls-tip" class="roulette-controls-tip">
@@ -239,10 +291,13 @@
   <section id="screen-duel" class="screen duel-screen" aria-label="Arena de Duelo 3D">
     <div id="arena-container" class="arena-container"></div>
 
-    <!-- Shared Top Duel HUD -->
+    <!-- Shared Top Duel HUD (Now shows both fighting pieces + their skins!) -->
     <div class="duel-hud-top">
       <div class="hud-meter hud-meter-left">
-        <span id="hud-local-label" class="hud-label">VOCÊ</span>
+        <div class="hud-fighter-row">
+          <span id="hud-local-piece-icon" class="hud-piece-icon" aria-hidden="true"></span>
+          <span id="hud-local-label" class="hud-label">VOCÊ</span>
+        </div>
         <div class="bar-track"><div id="hud-local-bar" class="bar-fill bar-local" style="width: 100%"></div></div>
         <span id="hud-local-val" class="hud-val">100</span>
       </div>
@@ -253,7 +308,10 @@
       </div>
 
       <div class="hud-meter hud-meter-right">
-        <span id="hud-remote-label" class="hud-label">OPONENTE</span>
+        <div class="hud-fighter-row hud-fighter-right">
+          <span id="hud-remote-label" class="hud-label">OPONENTE</span>
+          <span id="hud-remote-piece-icon" class="hud-piece-icon" aria-hidden="true"></span>
+        </div>
         <div class="bar-track"><div id="hud-remote-bar" class="bar-fill bar-remote" style="width: 100%"></div></div>
         <span id="hud-remote-val" class="hud-val">100</span>
       </div>
@@ -265,7 +323,7 @@
     <div id="hud-countdown" class="hud-countdown hidden">3</div>
     <div id="hud-banner" class="hud-banner hidden"></div>
 
-    <!-- FPS Crosshair, Weapon Badge, Sniper Scope & Hitmarker -->
+    <!-- FPS / Archery Crosshair, Weapon Badge, Sniper Scope & Hitmarker -->
     <div id="hud-fps" class="hud-fps hidden">
       <div id="sniper-scope" class="sniper-scope hidden" aria-hidden="true">
         <div class="scope-ring"></div>
@@ -303,7 +361,7 @@
       </div>
     </div>
 
-    <!-- Pointer Lock Resume Overlay (PC FPS) -->
+    <!-- Pointer Lock Resume Overlay (PC FPS/Archery) -->
     <div id="pointer-lock-overlay" class="pointer-lock-overlay hidden">
       <div class="pointer-lock-card">
         <strong>MIRA PAUSADA</strong>
@@ -313,7 +371,6 @@
 
     <!-- Mobile Touch Controls (COD Mobile / Free Fire inspired layout) -->
     <div id="touch-controls" class="touch-controls hidden">
-      <!-- Left: Virtual Joystick (FPS) or Steer Buttons (Drag) -->
       <div id="touch-left-zone" class="touch-left-zone">
         <div id="touch-joystick-base" class="joystick-base hidden">
           <div id="touch-joystick-knob" class="joystick-knob"></div>
@@ -324,13 +381,10 @@
         </div>
       </div>
 
-      <!-- Optional Left-side Quick Fire Button (Free Fire / PUBG / Fortnite Mobile style) -->
       <button id="btn-touch-left-fire" class="touch-btn touch-btn-left-fire hidden" type="button" aria-label="Atirar Esquerda">ATIRAR</button>
 
-      <!-- Right: Look area (FPS) -->
       <div id="touch-right-zone" class="touch-right-zone"></div>
 
-      <!-- Right Action Arc: ADS (MIRAR) + Raised Primary Fire / Shift + Nitro -->
       <div class="touch-action-buttons">
         <button id="btn-touch-ads" class="touch-btn touch-btn-ads hidden" type="button" aria-label="Mirar">MIRAR</button>
         <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button">NITRO</button>
@@ -345,6 +399,7 @@
       <span class="roulette-kicker">FIM DE PARTIDA</span>
       <h2 id="gameover-title">VITÓRIA</h2>
       <p id="gameover-reason" class="gameover-reason">Xeque-mate</p>
+      <p id="gameover-coins-earned" class="coins-earned hidden">+50 moedas ganhas!</p>
 
       <div class="gameover-stats">
         <div class="stat-box">
@@ -369,6 +424,53 @@
       </div>
     </div>
   </section>
+
+  <!-- ===================== SKIN SHOP MODAL (LOBBY ONLY) ===================== -->
+  <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="modal-card shop-modal-card">
+      <div class="shop-head">
+        <div>
+          <h3 id="shop-title">Loja de Skins por Peça</h3>
+          <p class="shop-sub">Personalize cada peça separadamente. Visível ao oponente na partida.</p>
+        </div>
+        <div class="shop-head-right">
+          <span class="coins-pill">🪙 <strong id="shop-coins-val">150</strong></span>
+          <button id="btn-close-shop" class="btn btn-ghost btn-xs" type="button">✕</button>
+        </div>
+      </div>
+
+      <div id="shop-piece-tabs" class="shop-piece-tabs" role="tablist"></div>
+      <div id="shop-skin-grid" class="shop-skin-grid"></div>
+    </div>
+  </div>
+
+  <!-- ===================== HISTORY MATCH REPLAY MODAL ===================== -->
+  <div id="history-replay-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-replay-title">
+    <div class="modal-card replay-modal-card">
+      <div class="shop-head">
+        <div>
+          <h3 id="history-replay-title">Rever Partida</h3>
+          <p id="history-replay-meta" class="shop-sub"></p>
+        </div>
+        <button id="btn-close-history-replay" class="btn btn-ghost btn-xs" type="button">✕</button>
+      </div>
+
+      <div class="history-replay-body">
+        <div class="history-replay-board-wrap">
+          <div id="history-replay-board" class="chess-board"></div>
+        </div>
+        <div class="history-replay-side">
+          <div class="replay-controls">
+            <button id="btn-hreplay-first" class="replay-btn" type="button">⏮</button>
+            <button id="btn-hreplay-prev" class="replay-btn" type="button">◀</button>
+            <button id="btn-hreplay-next" class="replay-btn" type="button">▶</button>
+            <button id="btn-hreplay-last" class="replay-btn" type="button">⏭</button>
+          </div>
+          <div id="history-replay-moves" class="move-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Disconnect Modal -->
   <div id="disconnect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="disconnect-title">
