@@ -33,6 +33,8 @@ import { FpsHitscanMinigame } from './arena/minigames/fpsHitscan.js';
 import { DragRaceMinigame } from './arena/minigames/dragRace.js';
 import { ArcheryMinigame } from './arena/minigames/archery.js';
 import { KartRaceMinigame } from './arena/minigames/kartRace.js';
+import { TicTacToeMinigame } from './arena/minigames/ticTacToe.js';
+import { RpsDuelMinigame } from './arena/minigames/rpsDuel.js';
 import { LobbyView } from './ui/lobbyView.js';
 import { ShopView } from './ui/shopView.js';
 import { RouletteView } from './ui/rouletteView.js';
@@ -322,7 +324,7 @@ const lobby = new LobbyView({
     session.localColor = 'w';
     session.matchRules = {
       enabledMinigames: [...curPrefs.enabledMinigames],
-      selectionMode: curPrefs.selectionMode === 'choose' ? 'random' : curPrefs.selectionMode,
+      selectionMode: curPrefs.selectionMode || 'random',
     };
     session.skins.w = sanitizeEquippedSkins(mySkins);
     session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
@@ -369,7 +371,7 @@ const lobby = new LobbyView({
     session.opponentName = `Bot (${BOT_DIFFICULTIES[diff].label})`;
     session.matchRules = {
       enabledMinigames: [...curPrefs.enabledMinigames],
-      selectionMode: curPrefs.selectionMode === 'vote' ? 'choose' : curPrefs.selectionMode,
+      selectionMode: curPrefs.selectionMode || 'random',
     };
     session.skins.w = sanitizeEquippedSkins(storage.getEconomy().equippedSkins);
     session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
@@ -692,8 +694,8 @@ function hostInitiateDuelSelection(pending, forcedMinigameId = null) {
     return;
   }
 
-  // Solo Direct Choice vs Bot
-  if (session.isBotMode && mode === 'choose') {
+  // Unified 'manual' mode: Direct Choice when Solo vs Bot, or 5s Voting when P2P!
+  if (session.isBotMode && mode === 'manual') {
     chess.pendingCapture = pending;
     fsm.transition(PHASES.ROULETTE);
     roulette.openChoice({
@@ -712,8 +714,7 @@ function hostInitiateDuelSelection(pending, forcedMinigameId = null) {
     return;
   }
 
-  // P2P Voting mode
-  if (!session.isBotMode && mode === 'vote') {
+  if (!session.isBotMode && mode === 'manual') {
     clearPendingVote();
     const votePayload = {
       type: 'DUEL_VOTE_START',
@@ -879,12 +880,13 @@ function getFighterPieces(pendingCapture) {
 function startDuelArena(duelConfig) {
   fsm.transition(PHASES.DUEL);
 
+  const isTabletop = duelConfig.minigameId === 'tic_tac_toe' || duelConfig.minigameId === 'rps_duel';
   const fogCfg =
     duelConfig.minigameId === 'drag_race' || duelConfig.minigameId === 'kart_race'
       ? { fogNear: 55, fogFar: 200 }
       : { fogNear: 36, fogFar: 135 };
 
-  const { scene, camera } = arena.createFreshScene(fogCfg);
+  const { scene, camera } = isTabletop ? { scene: null, camera: null } : arena.createFreshScene(fogCfg);
 
   const localPrefs = storage.getPreferences();
   const fighters = getFighterPieces(duelConfig.pendingCapture);
@@ -894,7 +896,6 @@ function startDuelArena(duelConfig) {
   const localSkin = session.skins[session.localColor]?.[localPiece] || 'classic';
   const remoteSkin = session.skins[remoteColor]?.[remotePiece] || 'classic';
 
-  // Display fighting pieces + their equipped skins in top HUD for EVERY minigame!
   hud.setDuelFighters({
     localPieceSvg: createPieceSvg(localPiece, session.localColor, localSkin, ''),
     localPieceName: PIECE_NAMES[localPiece] || 'Peça',
@@ -908,6 +909,8 @@ function startDuelArena(duelConfig) {
   const duelCtx = {
     scene,
     camera,
+    containerEl: document.getElementById('arena-container'),
+    isBotMode: session.isBotMode,
     role: session.role,
     localColor: session.localColor,
     seed: duelConfig.seed,
@@ -931,6 +934,10 @@ function startDuelArena(duelConfig) {
     instance = new ArcheryMinigame(duelCtx);
   } else if (duelConfig.minigameId === 'kart_race') {
     instance = new KartRaceMinigame(duelCtx);
+  } else if (duelConfig.minigameId === 'tic_tac_toe') {
+    instance = new TicTacToeMinigame(duelCtx);
+  } else if (duelConfig.minigameId === 'rps_duel') {
+    instance = new RpsDuelMinigame(duelCtx);
   } else {
     instance = new FpsHitscanMinigame(duelCtx);
   }
@@ -938,7 +945,7 @@ function startDuelArena(duelConfig) {
   instance.init();
 
   let botController = null;
-  if (session.isBotMode) {
+  if (session.isBotMode && !isTabletop) {
     if (duelConfig.minigameId === 'drag_race') {
       botController = new DragBotController(instance, session.botDifficulty);
     } else if (duelConfig.minigameId === 'archery') {

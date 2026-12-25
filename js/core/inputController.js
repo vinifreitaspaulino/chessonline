@@ -392,6 +392,13 @@ export class InputController {
     this.active = true;
     this.resetInputs();
 
+    const isTabletop = mode === 'tic_tac_toe' || mode === 'rps_duel';
+    if (isTabletop) {
+      this.touchRoot?.classList.add('hidden');
+      this._updatePointerOverlay();
+      return;
+    }
+
     const isShooter = this._isShooterMode();
     if (this.isTouchDevice) {
       this.touchRoot?.classList.remove('hidden');

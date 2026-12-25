@@ -849,3 +849,162 @@
     bottom: 8px;
   }
 }
+
+/* ---- 2D Tabletop Duel Minigames (Tic-Tac-Toe & RPS) ---- */
+.tabletop-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 33;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 84px 16px 24px;
+  background: #f6f7f9;
+}
+
+.tabletop-card {
+  width: min(94vw, 380px);
+  padding: 20px;
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.tabletop-status {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.tabletop-status.my-turn {
+  color: var(--accent);
+}
+
+.ttt-grid {
+  width: min(76vw, 276px);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ttt-cell {
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 2.3rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.ttt-cell:hover:not(:disabled) {
+  background: #ffffff;
+  transform: scale(1.03);
+}
+
+.ttt-cell.mark-w {
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.ttt-cell.mark-b {
+  color: var(--accent);
+  background: #ffffff;
+}
+
+.ttt-cell.win-cell {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border-color: var(--accent);
+}
+
+.rps-card {
+  width: min(94vw, 440px);
+}
+
+.rps-reveal-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 12px;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rps-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.rps-slot span {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-muted);
+}
+
+.rps-slot strong {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.rps-vs {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.rps-choices {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.rps-btn {
+  padding: 14px 8px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rps-btn:hover:not(:disabled) {
+  background: #ffffff;
+  transform: translateY(-2px);
+}
+
+.rps-btn.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.rps-emoji {
+  font-size: 1.8rem;
+}

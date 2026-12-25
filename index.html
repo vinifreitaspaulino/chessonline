@@ -53,8 +53,6 @@
           </div>
         </div>
         <div class="header-actions">
-          <span id="lobby-coins-pill" class="coins-pill" title="Suas moedas">🪙 <strong id="lobby-coins-val">150</strong></span>
-          <button id="btn-open-shop" class="btn btn-dark btn-sm" type="button">Loja</button>
           <button id="btn-fullscreen-lobby" class="btn btn-ghost btn-sm" type="button" title="Tela cheia">⛶</button>
           <button id="btn-sound-toggle" class="btn btn-ghost btn-sm" type="button" title="Alternar áudio">
             <span id="sound-toggle-label">Som: ON</span>
@@ -63,6 +61,17 @@
           <button id="btn-console-lobby" class="btn btn-ghost btn-sm" type="button">Console</button>
         </div>
       </header>
+
+      <!-- Dedicated Full-Width Coins & Skin Shop Bar -->
+      <section class="panel economy-bar" aria-label="Moedas e Loja de Skins">
+        <div class="economy-left">
+          <span id="lobby-coins-pill" class="coins-pill" title="Suas moedas">🪙 <strong id="lobby-coins-val">150</strong> moedas</span>
+          <span class="xmas-pill">🎄 3 Skins de Natal Grátis!</span>
+        </div>
+        <button id="btn-open-shop" class="btn btn-dark btn-sm economy-shop-btn" type="button">
+          Abrir Loja de Skins
+        </button>
+      </section>
 
       <!-- Settings Drawer -->
       <section id="settings-panel" class="panel settings-panel hidden" aria-label="Preferências">
@@ -101,8 +110,7 @@
                 <span class="rules-label">MINIGAMES ATIVOS</span>
                 <select id="select-minigame-mode" class="rules-select" aria-label="Modo de seleção de minigame">
                   <option value="random">Seleção: Aleatório (Roleta)</option>
-                  <option value="vote">Seleção: Votação (P2P)</option>
-                  <option value="choose">Seleção: Escolha (vs Bot)</option>
+                  <option value="manual">Seleção: Escolha / Votação</option>
                 </select>
               </div>
               <div class="minigame-chips" id="minigame-pool-chips">
@@ -110,6 +118,8 @@
                 <label class="mg-chip"><input type="checkbox" value="drag_race" checked /><span>Arrancada</span></label>
                 <label class="mg-chip"><input type="checkbox" value="archery" checked /><span>Tiro com Arco</span></label>
                 <label class="mg-chip"><input type="checkbox" value="kart_race" checked /><span>Corrida Kart</span></label>
+                <label class="mg-chip"><input type="checkbox" value="tic_tac_toe" checked /><span>Jogo da Velha</span></label>
+                <label class="mg-chip"><input type="checkbox" value="rps_duel" checked /><span>Pedra, Papel, Tesoura</span></label>
               </div>
             </div>
 
@@ -278,6 +288,16 @@
           <span class="slot-tag">04</span>
           <strong>CORRIDA KART</strong>
           <small>Circuito Oval • 2 Voltas</small>
+        </button>
+        <button class="roulette-slot" type="button" data-minigame="tic_tac_toe">
+          <span class="slot-tag">05</span>
+          <strong>JOGO DA VELHA</strong>
+          <small>Tabuleiro 3×3 • Morte Súbita</small>
+        </button>
+        <button class="roulette-slot" type="button" data-minigame="rps_duel">
+          <span class="slot-tag">06</span>
+          <strong>PEDRA, PAPEL, TESOURA</strong>
+          <small>Duelo Rápido • Melhor de 3</small>
         </button>
       </div>
 

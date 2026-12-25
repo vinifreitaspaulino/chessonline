@@ -109,6 +109,13 @@ export class ShopView {
         nameEl.className = 'skin-name';
         nameEl.textContent = skin.name;
 
+        let tagEl = null;
+        if (skin.isChristmas && skin.tag) {
+          tagEl = document.createElement('span');
+          tagEl.className = 'skin-tag';
+          tagEl.textContent = skin.tag;
+        }
+
         const actions = document.createElement('div');
         actions.className = 'skin-actions';
 
@@ -155,7 +162,8 @@ export class ShopView {
           actions.appendChild(allBtn);
         }
 
-        card.append(preview, nameEl, actions);
+        if (tagEl) card.append(preview, tagEl, nameEl, actions);
+        else card.append(preview, nameEl, actions);
         this.gridEl.appendChild(card);
       }
     }

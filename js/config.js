@@ -24,8 +24,8 @@ export const CONFIG = Object.freeze({
   COINS_MATCH_DRAW: 20,
   COINS_MATCH_COMPLETE: 15,
 
-  // Enabled Minigames (4 total!)
-  ACTIVE_MINIGAMES: ['fps_hitscan', 'drag_race', 'archery', 'kart_race'],
+  // Enabled Minigames (6 total: 4 3D + 2 Tabletop!)
+  ACTIVE_MINIGAMES: ['fps_hitscan', 'drag_race', 'archery', 'kart_race', 'tic_tac_toe', 'rps_duel'],
 
   MINIGAME_META: {
     fps_hitscan: {
@@ -55,6 +55,20 @@ export const CONFIG = Object.freeze({
       subtitle: 'Circuito Oval • 2 Voltas + Turbo',
       controlsPC: 'A/D: Virar • W: Acelerar • Espaço/Shift: Turbo',
       controlsMobile: '◀ ▶: Virar • Botão Vermelho: Turbo',
+    },
+    tic_tac_toe: {
+      id: 'tic_tac_toe',
+      title: 'JOGO DA VELHA',
+      subtitle: 'Tabuleiro 3×3 • Morte Súbita',
+      controlsPC: 'Clique nas casas para fechar 3 em linha!',
+      controlsMobile: 'Toque nas casas para fechar 3 em linha!',
+    },
+    rps_duel: {
+      id: 'rps_duel',
+      title: 'PEDRA, PAPEL, TESOURA',
+      subtitle: 'Duelo Rápido • Melhor de 3',
+      controlsPC: 'Escolha Pedra, Papel ou Tesoura — quem fizer 2 pontos vence!',
+      controlsMobile: 'Toque em Pedra, Papel ou Tesoura — quem fizer 2 pontos vence!',
     },
   },
 

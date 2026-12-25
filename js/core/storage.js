@@ -3,7 +3,7 @@
  */
 
 import { CONFIG } from '../config.js';
-import { DEFAULT_EQUIPPED_SKINS, getSkinById, sanitizeEquippedSkins } from './skins.js';
+import { DEFAULT_EQUIPPED_SKINS, FREE_SKIN_IDS, getSkinById, sanitizeEquippedSkins } from './skins.js';
 
 const DEFAULT_STATE = {
   schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
@@ -13,12 +13,12 @@ const DEFAULT_STATE = {
     touchSensitivity: 1.2,
     soundEnabled: true,
     volume: 0.7,
-    enabledMinigames: ['fps_hitscan', 'drag_race', 'archery', 'kart_race'],
-    selectionMode: 'random', // 'random' | 'vote' | 'choose'
+    enabledMinigames: [...CONFIG.ACTIVE_MINIGAMES],
+    selectionMode: 'random', // 'random' | 'manual' (Choose vs Bot, Vote in P2P)
   },
   economy: {
     coins: 150,
-    ownedSkins: ['classic'],
+    ownedSkins: [...FREE_SKIN_IDS],
     equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
   },
   matchHistory: [],
@@ -29,11 +29,11 @@ function cloneDefaults() {
     schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
     preferences: {
       ...DEFAULT_STATE.preferences,
-      enabledMinigames: [...DEFAULT_STATE.preferences.enabledMinigames],
+      enabledMinigames: [...CONFIG.ACTIVE_MINIGAMES],
     },
     economy: {
       coins: DEFAULT_STATE.economy.coins,
-      ownedSkins: [...DEFAULT_STATE.economy.ownedSkins],
+      ownedSkins: [...FREE_SKIN_IDS],
       equippedSkins: { ...DEFAULT_EQUIPPED_SKINS },
     },
     matchHistory: [],
@@ -58,12 +58,15 @@ class StorageService {
         ...(parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : {}),
       };
       if (!Array.isArray(prefs.enabledMinigames) || prefs.enabledMinigames.length === 0) {
-        prefs.enabledMinigames = [...DEFAULT_STATE.preferences.enabledMinigames];
+        prefs.enabledMinigames = [...CONFIG.ACTIVE_MINIGAMES];
+      }
+      if (prefs.selectionMode === 'vote' || prefs.selectionMode === 'choose') {
+        prefs.selectionMode = 'manual';
       }
       const ecoRaw = parsed.economy && typeof parsed.economy === 'object' ? parsed.economy : {};
       const owned = Array.isArray(ecoRaw.ownedSkins)
-        ? Array.from(new Set(['classic', ...ecoRaw.ownedSkins.filter((s) => typeof s === 'string')]))
-        : ['classic'];
+        ? Array.from(new Set([...FREE_SKIN_IDS, ...ecoRaw.ownedSkins.filter((s) => typeof s === 'string')]))
+        : [...FREE_SKIN_IDS];
 
       return {
         schemaVersion: CONFIG.STORAGE_SCHEMA_VERSION,
@@ -120,7 +123,7 @@ class StorageService {
       next.enabledMinigames = partial.enabledMinigames.filter((id) => CONFIG.ACTIVE_MINIGAMES.includes(id));
       if (next.enabledMinigames.length === 0) next.enabledMinigames = ['fps_hitscan'];
     }
-    if (['random', 'vote', 'choose'].includes(partial.selectionMode)) {
+    if (['random', 'manual'].includes(partial.selectionMode)) {
       next.selectionMode = partial.selectionMode;
     }
     this.cache.preferences = next;
