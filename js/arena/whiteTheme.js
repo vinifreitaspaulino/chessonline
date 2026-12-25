@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { getSkinById } from '../core/skins.js';
 
 /**
  * Deterministic PRNG (Mulberry32) so Host and Guest generate identical arenas from seed.
@@ -75,7 +76,6 @@ export function createChessPillar(x, z, width, height, depth, mats) {
   body.userData.isCover = true;
   group.add(body);
 
-  // Subtle dark trim band near top for high-contrast architectural silhouette
   const trim = new THREE.Mesh(
     new THREE.BoxGeometry(width + 0.08, 0.18, depth + 0.08),
     mats.pillarEdge
@@ -87,44 +87,270 @@ export function createChessPillar(x, z, width, height, depth, mats) {
 }
 
 /**
- * Creates the remote player avatar for FPS Hitscan with distinct head and body hitboxes.
- * White player = white armor + dark trim; Black player = matte black armor + red visor.
+ * Builds skin-specific 3D materials for a player's chess piece.
  */
-export function createFpsAvatar(color, mats) {
-  const root = new THREE.Group();
-  const primaryMat = color === 'w' ? mats.whitePlayer : mats.blackPlayer;
-  const trimMat = color === 'w' ? mats.pillarEdge : mats.accentRed;
+export function createSkinMaterials3D(color, skinId = 'classic') {
+  const skin = getSkinById(skinId);
+  const bodyColor = new THREE.Color(color === 'w' ? skin.whiteFill : skin.blackFill);
+  const strokeColor = new THREE.Color(color === 'w' ? skin.whiteStroke : skin.blackStroke);
+  const accentColor = new THREE.Color(skin.accentHex || CONFIG.COLORS.ACCENT_RED);
 
-  // Torso (generous hitbox for smooth PC + Mobile play)
-  const bodyGeo = new THREE.BoxGeometry(0.95, 1.35, 0.65);
-  const bodyMesh = new THREE.Mesh(bodyGeo, primaryMat);
+  const isGold = skin.id === 'gold';
+  const isFrost = skin.id === 'xmas_frost';
+  const isObsidian = skin.id === 'obsidian';
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyColor,
+    roughness: isGold ? 0.26 : isFrost ? 0.2 : 0.42,
+    metalness: isGold ? 0.65 : isFrost ? 0.22 : 0.12,
+    emissive: isObsidian ? new THREE.Color(0x2e1065) : new THREE.Color(0x000000),
+  });
+
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: strokeColor,
+    roughness: 0.45,
+    metalness: isGold ? 0.55 : 0.15,
+  });
+
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    roughness: 0.3,
+    metalness: 0.18,
+    emissive: accentColor.clone().multiplyScalar(0.28),
+  });
+
+  return { skin, bodyMat, trimMat, accentMat };
+}
+
+/**
+ * Creates a distinct 3D Chess Piece avatar (Pawn, Rook, Knight, Bishop, Queen, King)
+ * styled with the player's equipped skin (including 3D Christmas accessories!)
+ * and invisible generous head/body hitboxes for FPS & Archery.
+ */
+export function createFpsAvatar(color, mats, pieceType = 'p', skinId = 'classic') {
+  const root = new THREE.Group();
+  const { skin, bodyMat, trimMat, accentMat } = createSkinMaterials3D(color, skinId);
+
+  // Side identification base ring (always crisp White vs Black at ground level)
+  const baseRingMat = color === 'w' ? mats.whitePlayer : mats.blackPlayer;
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.6, 0.22, 16), baseRingMat);
+  pedestal.position.y = 0.11;
+  pedestal.castShadow = true;
+  root.add(pedestal);
+
+  const trimRing = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.5, 0.08, 16), accentMat);
+  trimRing.position.y = 0.26;
+  root.add(trimRing);
+
+  let topY = 1.95;
+
+  // ---- Distinct 3D Sculptures per Chess Piece Type ----
+  if (pieceType === 'r') {
+    // ROOK: Cylindrical fortress tower + flared top + 4 battlements
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 1.25, 14), bodyMat);
+    shaft.position.y = 0.9;
+    shaft.castShadow = true;
+    root.add(shaft);
+
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.38, 0.32, 14), bodyMat);
+    crown.position.y = 1.68;
+    crown.castShadow = true;
+    root.add(crown);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.22), trimMat);
+      merlon.position.set(Math.cos(a) * 0.32, 1.94, Math.sin(a) * 0.32);
+      merlon.castShadow = true;
+      root.add(merlon);
+    }
+    topY = 2.08;
+  } else if (pieceType === 'n') {
+    // KNIGHT: Sculpted horse neck + angular head/snout + pointed ears + mane
+    const baseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 0.85, 12), bodyMat);
+    baseBody.position.y = 0.7;
+    baseBody.castShadow = true;
+    root.add(baseBody);
+
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.72, 0.52), bodyMat);
+    neck.position.set(0, 1.32, 0.06);
+    neck.rotation.x = 0.22;
+    neck.castShadow = true;
+    root.add(neck);
+
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.68), bodyMat);
+    snout.position.set(0, 1.72, -0.2);
+    snout.rotation.x = 0.25;
+    snout.castShadow = true;
+    root.add(snout);
+
+    for (const ex of [-0.14, 0.14]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 6), trimMat);
+      ear.position.set(ex, 2.02, 0.04);
+      root.add(ear);
+    }
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.18), accentMat);
+    mane.position.set(0, 1.48, 0.34);
+    root.add(mane);
+    topY = 2.12;
+  } else if (pieceType === 'b') {
+    // BISHOP: Tall slender tapered robe + mitre dome + finial orb
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.45, 1.28, 14), bodyMat);
+    robe.position.y = 0.92;
+    robe.castShadow = true;
+    root.add(robe);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 8, 16), accentMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 1.54;
+    root.add(collar);
+
+    const mitre = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.62, 12), bodyMat);
+    mitre.position.y = 1.88;
+    mitre.castShadow = true;
+    root.add(mitre);
+
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), accentMat);
+    orb.position.y = 2.22;
+    root.add(orb);
+    topY = 2.28;
+  } else if (pieceType === 'q') {
+    // QUEEN: Flared royal gown + waist sash + coronet with 5 spiked jewel tips
+    const gown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 1.32, 16), bodyMat);
+    gown.position.y = 0.94;
+    gown.castShadow = true;
+    root.add(gown);
+
+    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 16), accentMat);
+    sash.rotation.x = Math.PI / 2;
+    sash.position.y = 1.15;
+    root.add(sash);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 12), bodyMat);
+    head.position.y = 1.76;
+    head.castShadow = true;
+    root.add(head);
+
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 6), trimMat);
+      spike.position.set(Math.cos(a) * 0.24, 2.08, Math.sin(a) * 0.24);
+      root.add(spike);
+      const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), accentMat);
+      jewel.position.set(Math.cos(a) * 0.24, 2.24, Math.sin(a) * 0.24);
+      root.add(jewel);
+    }
+    topY = 2.28;
+  } else if (pieceType === 'k') {
+    // KING: Broad sovereign body + imperial crown + 3D cross on top
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 1.35, 16), bodyMat);
+    torso.position.y = 0.95;
+    torso.castShadow = true;
+    root.add(torso);
+
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.4, 14), trimMat);
+    crown.position.y = 1.82;
+    crown.castShadow = true;
+    root.add(crown);
+
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.11), accentMat);
+    crossV.position.y = 2.22;
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.11), accentMat);
+    crossH.position.y = 2.28;
+    root.add(crossV, crossH);
+    topY = 2.44;
+  } else {
+    // PAWN: Tapered body + collar ring + classic spherical head
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.44, 1.15, 14), bodyMat);
+    body.position.y = 0.85;
+    body.castShadow = true;
+    root.add(body);
+
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 8, 14), trimMat);
+    neckRing.rotation.x = Math.PI / 2;
+    neckRing.position.y = 1.44;
+    root.add(neckRing);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), bodyMat);
+    head.position.y = 1.76;
+    head.castShadow = true;
+    root.add(head);
+    topY = 2.08;
+  }
+
+  // Visor facing -Z (forward) so you can tell which way the piece is looking
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.1), accentMat);
+  visor.position.set(0, 1.76, -0.34);
+  root.add(visor);
+
+  // ---- 3D Skin-Specific Christmas Accessories ----
+  if (skin.id === 'xmas_santa') {
+    const hatRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+    const furWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.44, 0.16, 16), beltMat);
+    belt.position.y = 0.72;
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.12), goldMat);
+    buckle.position.set(0, 0.72, -0.42);
+    root.add(belt, buckle);
+
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 16), furWhite);
+    brim.rotation.x = Math.PI / 2;
+    brim.position.y = topY - 0.02;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.62, 12), hatRed);
+    cone.position.set(0.06, topY + 0.26, 0.05);
+    cone.rotation.z = -0.28;
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), furWhite);
+    pom.position.set(0.22, topY + 0.54, 0.07);
+    root.add(brim, cone, pom);
+  } else if (skin.id === 'xmas_tree') {
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, metalness: 0.6, roughness: 0.25 });
+    const redBulb = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, roughness: 0.25 });
+
+    // Golden star topper (octahedron crystal)
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
+    star.position.y = topY + 0.22;
+    root.add(star);
+
+    // 6 Glowing ornaments orbiting the torso
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), i % 2 === 0 ? redBulb : goldMat);
+      bulb.position.set(Math.cos(a) * 0.42, 0.78 + (i % 2) * 0.42, Math.sin(a) * 0.42);
+      root.add(bulb);
+    }
+  } else if (skin.id === 'xmas_frost') {
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0284c7,
+      roughness: 0.15,
+      metalness: 0.35,
+    });
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 16), iceMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = topY + 0.14;
+    root.add(halo);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), iceMat);
+      shard.position.set(Math.cos(a) * 0.48, 1.35, Math.sin(a) * 0.48);
+      root.add(shard);
+    }
+  }
+
+  // ---- Generous Invisible Hitboxes (Body & Head) for Fair PC + Mobile Shooting ----
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.42, 0.92), hitMat);
   bodyMesh.position.y = 0.85;
-  bodyMesh.castShadow = true;
   bodyMesh.userData.hitbox = 'body';
   root.add(bodyMesh);
 
-  // Chest accent stripe
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.14, 0.68), trimMat);
-  stripe.position.y = 1.1;
-  root.add(stripe);
-
-  // Head (headshot hitbox)
-  const headGeo = new THREE.BoxGeometry(0.56, 0.56, 0.56);
-  const headMesh = new THREE.Mesh(headGeo, primaryMat);
-  headMesh.position.y = 1.84;
-  headMesh.castShadow = true;
+  const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), hitMat);
+  headMesh.position.y = 1.88;
   headMesh.userData.hitbox = 'head';
   root.add(headMesh);
-
-  // Red visor facing -Z (forward)
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.08), mats.accentRed);
-  visor.position.set(0, 1.86, -0.28);
-  root.add(visor);
-
-  // Minimalist pistol in right hand
-  const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.45), mats.pillarEdge);
-  gun.position.set(0.52, 1.25, -0.35);
-  root.add(gun);
 
   return { root, bodyMesh, headMesh };
 }
@@ -249,11 +475,12 @@ export function createLowCover(x, z, width, depth, mats) {
 /**
  * Builds a distinct first-person 3D weapon viewmodel for each chess piece.
  */
-export function createWeaponViewmodel(pieceType, color, mats) {
+export function createWeaponViewmodel(pieceType, color, mats, skinId = 'classic') {
   const g = new THREE.Group();
-  const mainMat = color === 'w' ? mats.whitePlayer : mats.blackPlayer;
-  const darkMat = mats.pillarEdge;
-  const redMat = mats.accentRed;
+  const skinMats = skinId && skinId !== 'classic' ? createSkinMaterials3D(color, skinId) : null;
+  const mainMat = skinMats ? skinMats.bodyMat : (color === 'w' ? mats.whitePlayer : mats.blackPlayer);
+  const darkMat = skinMats ? skinMats.trimMat : mats.pillarEdge;
+  const redMat = skinMats ? skinMats.accentMat : mats.accentRed;
 
   if (pieceType === 'k') {
     // Royal Energy Greatsword

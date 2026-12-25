@@ -172,15 +172,24 @@ export class TicTacToeMinigame extends BaseMinigame {
       this.statusEl.textContent = winLine
         ? (this.turn === this.localColor ? 'VOCÊ FECHOU A LINHA!' : 'OPONENTE FECHOU A LINHA!')
         : myTurn
-          ? `SUA VEZ (${this.localColor === 'w' ? '✕' : '○'})`
+          ? `SUA VEZ (${this.localColor === 'w' ? 'X' : 'O'})`
           : 'VEZ DO OPONENTE...';
       this.statusEl.classList.toggle('my-turn', myTurn && !winLine);
     }
 
+    const svgX =
+      '<svg class="ttt-mark-svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><line x1="15" y1="15" x2="49" y2="49"/><line x1="49" y1="15" x2="15" y2="49"/></svg>';
+    const svgO =
+      '<svg class="ttt-mark-svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="9"><circle cx="32" cy="32" r="19"/></svg>';
+
     for (let i = 0; i < 9; i++) {
       const cell = this.cells[i];
       const val = this.board[i];
-      cell.textContent = val === 'w' ? '✕' : val === 'b' ? '○' : '';
+      const key = val || '';
+      if (cell.dataset.mark !== key) {
+        cell.dataset.mark = key;
+        cell.innerHTML = val === 'w' ? svgX : val === 'b' ? svgO : '';
+      }
       cell.classList.toggle('mark-w', val === 'w');
       cell.classList.toggle('mark-b', val === 'b');
       cell.classList.toggle('win-cell', Boolean(winLine && winLine.includes(i)));

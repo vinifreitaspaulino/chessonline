@@ -11,6 +11,7 @@ import {
   createChessPillar,
   createFpsAvatar,
   createSeededRng,
+  createSkinMaterials3D,
 } from '../whiteTheme.js';
 
 const ARENA_HALF = 27.0;
@@ -103,20 +104,32 @@ export class ArcheryMinigame extends BaseMinigame {
       }
     }
 
-    // Remote Avatar
-    this.remoteAvatar = createFpsAvatar(this.remoteColor, this.mats);
+    // Determine fighting chess pieces & their equipped skins
+    const pending = this.ctx.pendingCapture || {};
+    const atkColor = pending.attackerColor || 'w';
+    const wPiece = atkColor === 'w' ? (pending.attackerPiece || 'p') : (pending.defenderPiece || 'p');
+    const bPiece = atkColor === 'b' ? (pending.attackerPiece || 'p') : (pending.defenderPiece || 'p');
+    const localPiece = this.localColor === 'w' ? wPiece : bPiece;
+    const remotePiece = this.remoteColor === 'w' ? wPiece : bPiece;
+    const localSkin = this.ctx.skins?.[this.localColor]?.[localPiece] || 'classic';
+    const remoteSkin = this.ctx.skins?.[this.remoteColor]?.[remotePiece] || 'classic';
+
+    // Remote 3D Chess Piece Avatar with equipped skin!
+    this.remoteAvatar = createFpsAvatar(this.remoteColor, this.mats, remotePiece, remoteSkin);
     this.remoteAvatar.root.position.set(this.remoteTarget.x, 0, this.remoteTarget.z);
     this.remoteAvatar.root.rotation.y = this.remoteTarget.ry;
     scene.add(this.remoteAvatar.root);
 
-    // First-person minimalist Bow attached to camera
+    // First-person minimalist Bow styled with local player's equipped skin
     this.bowGroup = new THREE.Group();
-    const bowMat = this.localColor === 'w' ? this.mats.whitePlayer : this.mats.blackPlayer;
+    const skinMats = localSkin !== 'classic' ? createSkinMaterials3D(this.localColor, localSkin) : null;
+    const bowMat = skinMats ? skinMats.bodyMat : (this.localColor === 'w' ? this.mats.whitePlayer : this.mats.blackPlayer);
+    const accentMat = skinMats ? skinMats.accentMat : this.mats.accentRed;
     const bowArc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.022, 8, 18, Math.PI), bowMat);
     bowArc.rotation.z = -Math.PI / 2;
-    const stringMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.64, 6), this.mats.accentRed);
+    const stringMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.64, 6), accentMat);
     stringMesh.position.set(0, 0, 0.04);
-    this.nockedArrow = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 6), this.mats.accentRed);
+    this.nockedArrow = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 6), accentMat);
     this.nockedArrow.rotation.x = Math.PI / 2;
     this.nockedArrow.position.set(0, 0, -0.18);
     this.bowGroup.add(bowArc, stringMesh, this.nockedArrow);

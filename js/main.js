@@ -913,6 +913,7 @@ function startDuelArena(duelConfig) {
     isBotMode: session.isBotMode,
     role: session.role,
     localColor: session.localColor,
+    skins: session.skins,
     seed: duelConfig.seed,
     pendingCapture: duelConfig.pendingCapture,
     audio,

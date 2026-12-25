@@ -270,14 +270,18 @@ export class FpsHitscanMinigame extends BaseMinigame {
       this.coverBoxes.push(lc.box);
     }
 
-    // Remote player avatar
-    this.remoteAvatar = createFpsAvatar(this.remoteColor, this.mats);
+    // Remote player 3D chess piece avatar with their equipped skin!
+    const remotePiece = this.remoteWeapon.piece || 'p';
+    const remoteSkin = this.ctx.skins?.[this.remoteColor]?.[remotePiece] || 'classic';
+    const localSkin = this.ctx.skins?.[this.localColor]?.[this.localWeapon.piece] || 'classic';
+
+    this.remoteAvatar = createFpsAvatar(this.remoteColor, this.mats, remotePiece, remoteSkin);
     this.remoteAvatar.root.position.set(this.remoteTarget.x, 0, this.remoteTarget.z);
     this.remoteAvatar.root.rotation.y = this.remoteTarget.ry;
     scene.add(this.remoteAvatar.root);
 
-    // Local piece-specific 3D viewmodel attached to camera
-    this.weaponGroup = createWeaponViewmodel(this.localWeapon.piece, this.localColor, this.mats);
+    // Local piece-specific 3D viewmodel with local player's equipped skin
+    this.weaponGroup = createWeaponViewmodel(this.localWeapon.piece, this.localColor, this.mats, localSkin);
     this.weaponBasePos = this.weaponGroup.position.clone();
     this.weaponBaseRot = this.weaponGroup.rotation.clone();
     camera.add(this.weaponGroup);
