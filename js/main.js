@@ -25,6 +25,7 @@ import { StateManager } from './core/stateManager.js';
 import { storage } from './core/storage.js';
 import { AudioManager } from './core/audio.js';
 import { InputController } from './core/inputController.js';
+import { gamepad, GP_BTN } from './core/gamepad.js';
 import { NetworkManager } from './network/networkManager.js';
 import { ChessController } from './chess/chessController.js';
 import { BoardView } from './chess/boardView.js';
@@ -1351,3 +1352,88 @@ const missingCaps = checkCapabilities();
 if (missingCaps.length > 0) {
   showBanner(`Seu navegador não suporta recursos obrigatórios: ${missingCaps.join(', ')}.`);
 }
+
+// ---- Global Gamepad UI Loop (Chessboard, Roulette/Voting, Game Over) ----
+let rouletteGpIdx = 0;
+
+gamepad.onConnectionChange((connected) => {
+  if (connected) {
+    showBanner('Controle Gamepad conectado! Use D-Pad/Analógico + A/RT no tabuleiro e nos minigames.');
+    if (fsm.getPhase() === PHASES.BOARD) {
+      boardView.getGamepadCursorSquare();
+    }
+  } else {
+    boardView.clearGamepadCursor();
+  }
+});
+
+function pollGamepadUi(now) {
+  requestAnimationFrame(pollGamepadUi);
+  const phase = fsm.getPhase();
+  // During DUEL, InputController.poll() handles gamepad sampling every frame.
+  if (phase === PHASES.DUEL) return;
+
+  const gp = gamepad.poll(now);
+  if (!gp.connected) return;
+
+  if (phase === PHASES.BOARD) {
+    if (gp.navX !== 0 || gp.navY !== 0) {
+      audio.unlock();
+      boardView.moveGamepadCursor(gp.navX, gp.navY);
+      audio.playRouletteTick();
+    }
+    if (gp.justPressed(GP_BTN.A) || gp.justPressed(GP_BTN.RT)) {
+      audio.unlock();
+      const sq = boardView.getGamepadCursorSquare();
+      if (sq) boardView.onSquareClick?.(sq);
+    }
+    if (gp.justPressed(GP_BTN.B)) {
+      if (isViewingHistory()) {
+        setReplayIndex(session.moveLog.length - 1);
+      } else if (boardView.selectedSquare) {
+        boardView.clearSelection();
+        renderBoardChrome();
+      }
+    }
+    if (gp.justPressed(GP_BTN.LB)) {
+      setReplayIndex(session.replayIndex - 1);
+    }
+    if (gp.justPressed(GP_BTN.RB)) {
+      setReplayIndex(session.replayIndex + 1);
+    }
+    if (gp.justPressed(GP_BTN.Y) && isViewingHistory()) {
+      setReplayIndex(session.moveLog.length - 1);
+    }
+    return;
+  }
+
+  if (phase === PHASES.ROULETTE) {
+    const slots = Array.from(
+      document.querySelectorAll('#roulette-slots .roulette-slot.selectable:not(.hidden)')
+    );
+    if (slots.length === 0) return;
+    if (rouletteGpIdx >= slots.length) rouletteGpIdx = 0;
+
+    if (gp.navX !== 0 || gp.navY !== 0) {
+      const step = gp.navY !== 0 ? gp.navY * 2 : gp.navX;
+      rouletteGpIdx = (rouletteGpIdx + step + slots.length) % slots.length;
+      audio.playRouletteTick();
+    }
+    slots.forEach((el, i) => el.classList.toggle('gp-focus', i === rouletteGpIdx));
+
+    if (gp.justPressed(GP_BTN.A) || gp.justPressed(GP_BTN.RT)) {
+      slots[rouletteGpIdx]?.click();
+    }
+    return;
+  }
+
+  if (phase === PHASES.GAME_OVER) {
+    if (gp.justPressed(GP_BTN.A)) {
+      document.getElementById('btn-rematch')?.click();
+    } else if (gp.justPressed(GP_BTN.B)) {
+      document.getElementById('btn-back-lobby')?.click();
+    }
+  }
+}
+
+requestAnimationFrame(pollGamepadUi);

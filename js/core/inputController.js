@@ -1,7 +1,10 @@
 /**
- * Unified PC (WASD + Mouse Pointer Lock) & Mobile (Multi-touch Joystick + Look + Action Buttons)
- * input controller. Exposes a single normalized state object for all minigames.
+ * Unified PC (WASD + Mouse Pointer Lock), Mobile (Multi-touch Joystick + Look + Action Buttons),
+ * and Gamepad (Xbox / PlayStation / Bluetooth) input controller.
+ * Exposes a single normalized state object for all minigames.
  */
+
+import { gamepad, GP_BTN } from './gamepad.js';
 
 export class InputController {
   constructor({ canvasProvider, getPreferences }) {
@@ -11,8 +14,9 @@ export class InputController {
     this.isTouchDevice =
       window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     this.active = false;
-    this.mode = 'fps_hitscan'; // 'fps_hitscan' | 'drag_race'
+    this.mode = 'fps_hitscan'; // 'fps_hitscan' | 'drag_race' | 'archery' | 'kart_race' | 'tic_tac_toe' | 'rps_duel'
     this.pointerLocked = false;
+    this._lastPollMs = performance.now();
 
     this.keys = new Set();
     this.mouseDown = false;
@@ -477,7 +481,12 @@ export class InputController {
 
   _updatePointerOverlay() {
     if (!this.pointerOverlay) return;
-    const show = this.active && !this.isTouchDevice && this._isShooterMode() && !this.pointerLocked;
+    const show =
+      this.active &&
+      !this.isTouchDevice &&
+      !gamepad.connected &&
+      this._isShooterMode() &&
+      !this.pointerLocked;
     this.pointerOverlay.classList.toggle('hidden', !show);
   }
 
@@ -503,13 +512,23 @@ export class InputController {
     this._fireTouchId = null;
     this._joyMoveX = 0;
     this._joyMoveZ = 0;
+    this._lastPollMs = performance.now();
     if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
   }
 
   /**
-   * Consumes frame deltas and returns normalized input snapshot.
+   * Consumes frame deltas and returns normalized input snapshot (PC + Mobile + Gamepad).
    */
   poll() {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.004, (now - this._lastPollMs) / 1000));
+    this._lastPollMs = now;
+
+    const gp = gamepad.poll(now);
+    if (gp.connected) {
+      this._updatePointerOverlay();
+    }
+
     let moveX = 0;
     let moveZ = 0;
 
@@ -523,28 +542,82 @@ export class InputController {
       moveZ += this._joyMoveZ;
     }
 
+    if (gp.connected) {
+      moveX += gp.moveX;
+      moveZ += gp.moveZ;
+    }
+
     const mag = Math.hypot(moveX, moveZ);
     if (mag > 1) {
       moveX /= mag;
       moveZ /= mag;
     }
 
+    // Gamepad button mappings
+    const gpPrimaryPressed =
+      gp.connected && (gp.pressed(GP_BTN.RT) || gp.pressed(GP_BTN.A) || gp.pressed(GP_BTN.RB));
+    const gpPrimaryJustPressed =
+      gp.connected && (gp.justPressed(GP_BTN.RT) || gp.justPressed(GP_BTN.A) || gp.justPressed(GP_BTN.RB));
+    const gpPrimaryJustReleased =
+      gp.connected && (gp.justReleased(GP_BTN.RT) || gp.justReleased(GP_BTN.A) || gp.justReleased(GP_BTN.RB));
+
+    const gpSecondaryPressed =
+      gp.connected && (gp.pressed(GP_BTN.B) || gp.pressed(GP_BTN.X) || gp.pressed(GP_BTN.LT) || gp.pressed(GP_BTN.LB));
+    const gpSecondaryJustPressed =
+      gp.connected &&
+      (gp.justPressed(GP_BTN.B) || gp.justPressed(GP_BTN.X) || gp.justPressed(GP_BTN.LT) || gp.justPressed(GP_BTN.LB));
+
+    const gpAiming = gp.connected && (gp.pressed(GP_BTN.LT) || gp.pressed(GP_BTN.LB));
+    const gpReloadJustPressed = gp.connected && (gp.justPressed(GP_BTN.X) || gp.justPressed(GP_BTN.B));
+
     const primaryPressed =
-      this.mouseDown || this.keys.has('Space') || this._touchPrimaryHeld || this._touchLeftFireHeld;
+      this.mouseDown ||
+      this.keys.has('Space') ||
+      this._touchPrimaryHeld ||
+      this._touchLeftFireHeld ||
+      gpPrimaryPressed;
+
+    const aiming = this.rightMouseDown || this.touchAdsActive || gpAiming;
+
+    // Right-stick camera look (frame-rate independent, slowed down during ADS/firing)
+    let lookDeltaX = this.lookDeltaX;
+    let lookDeltaY = this.lookDeltaY;
+    if (gp.connected && this._isShooterMode() && (gp.lookX !== 0 || gp.lookY !== 0)) {
+      const prefs = this.getPreferences();
+      const baseSens = prefs.mouseSensitivity ?? 1.0;
+      const zoomScale = aiming || gpPrimaryPressed ? 0.52 : 1.0;
+      const yawSpeed = 2.65 * baseSens * zoomScale;
+      const pitchSpeed = 1.95 * baseSens * zoomScale;
+      lookDeltaX += gp.lookX * yawSpeed * dt;
+      lookDeltaY += gp.lookY * pitchSpeed * dt;
+    }
 
     const state = {
       moveX,
       moveZ,
-      lookDeltaX: this.lookDeltaX,
-      lookDeltaY: this.lookDeltaY,
+      lookDeltaX,
+      lookDeltaY,
       primaryPressed,
-      primaryJustPressed: this._primaryQueued,
-      primaryJustReleased: this._primaryReleased,
-      reloadJustPressed: this._reloadQueued,
-      secondaryPressed: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this._touchSecondaryHeld,
-      secondaryJustPressed: this._secondaryQueued,
-      aiming: this.rightMouseDown || this.touchAdsActive,
+      primaryJustPressed: this._primaryQueued || gpPrimaryJustPressed,
+      primaryJustReleased: this._primaryReleased || gpPrimaryJustReleased,
+      reloadJustPressed: this._reloadQueued || gpReloadJustPressed,
+      secondaryPressed:
+        this.keys.has('ShiftLeft') ||
+        this.keys.has('ShiftRight') ||
+        this._touchSecondaryHeld ||
+        gpSecondaryPressed,
+      secondaryJustPressed: this._secondaryQueued || gpSecondaryJustPressed,
+      aiming,
       isTouch: this.isTouchDevice,
+      // Gamepad discrete navigation (used by Tabletop minigames)
+      gpConnected: gp.connected,
+      navX: gp.navX,
+      navY: gp.navY,
+      gpConfirmJustPressed: gp.connected && (gp.justPressed(GP_BTN.A) || gp.justPressed(GP_BTN.RT)),
+      gpCancelJustPressed: gp.connected && gp.justPressed(GP_BTN.B),
+      gpJustPressedX: gp.connected && gp.justPressed(GP_BTN.X),
+      gpJustPressedY: gp.connected && gp.justPressed(GP_BTN.Y),
+      gpJustPressedB: gp.connected && gp.justPressed(GP_BTN.B),
     };
 
     this.lookDeltaX = 0;

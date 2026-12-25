@@ -15,6 +15,7 @@ export class BoardView {
     this.onSquareClick = onSquareClick;
     this.perspective = 'w';
     this.selectedSquare = null;
+    this.gpCursor = null; // { row, col } in visual 0..7 coords
     this.legalTargets = new Map(); // sq -> { isCapture: boolean }
     this.squareButtons = new Map();
     this.skins = {
@@ -23,6 +24,47 @@ export class BoardView {
     };
 
     this._buildGrid();
+  }
+
+  getSquareAtVisual(row, col) {
+    const ranks = this.perspective === 'w' ? RANKS : [...RANKS].reverse();
+    const files = this.perspective === 'w' ? FILES : [...FILES].reverse();
+    const r = Math.max(0, Math.min(7, row));
+    const c = Math.max(0, Math.min(7, col));
+    return `${files[c]}${ranks[r]}`;
+  }
+
+  moveGamepadCursor(dx, dy) {
+    if (!this.gpCursor) {
+      this.gpCursor = { row: 6, col: 4 };
+    } else {
+      this.gpCursor.col = (this.gpCursor.col + dx + 8) % 8;
+      this.gpCursor.row = (this.gpCursor.row + dy + 8) % 8;
+    }
+    this._syncGamepadCursorClass();
+    return this.getSquareAtVisual(this.gpCursor.row, this.gpCursor.col);
+  }
+
+  getGamepadCursorSquare() {
+    if (!this.gpCursor) {
+      this.gpCursor = { row: 6, col: 4 };
+      this._syncGamepadCursorClass();
+    }
+    return this.getSquareAtVisual(this.gpCursor.row, this.gpCursor.col);
+  }
+
+  clearGamepadCursor() {
+    this.gpCursor = null;
+    this._syncGamepadCursorClass();
+  }
+
+  _syncGamepadCursorClass() {
+    const activeSq = this.gpCursor
+      ? this.getSquareAtVisual(this.gpCursor.row, this.gpCursor.col)
+      : null;
+    for (const [sq, { btn }] of this.squareButtons.entries()) {
+      btn.classList.toggle('gp-cursor', sq === activeSq);
+    }
   }
 
   setSkins(color, equippedMap) {
@@ -124,10 +166,15 @@ export class BoardView {
       }
     }
 
+    const gpSq = this.gpCursor
+      ? this.getSquareAtVisual(this.gpCursor.row, this.gpCursor.col)
+      : null;
+
     for (const [sq, { btn, pieceHost }] of this.squareButtons.entries()) {
       const piece = pieceMap.get(sq);
 
       btn.classList.toggle('selected', !readOnly && this.selectedSquare === sq);
+      btn.classList.toggle('gp-cursor', sq === gpSq);
       btn.classList.toggle(
         'last-move',
         Boolean(lastMove && (lastMove.from === sq || lastMove.to === sq))

@@ -31,6 +31,7 @@ export class TicTacToeMinigame extends BaseMinigame {
     this.rootEl = null;
     this.cells = [];
     this.statusEl = null;
+    this.cursorIdx = 4;
   }
 
   init() {
@@ -69,8 +70,24 @@ export class TicTacToeMinigame extends BaseMinigame {
     this._render();
   }
 
-  update(_dt, _input, _remoteState, { locked }) {
+  update(_dt, input, _remoteState, { locked }) {
     this._locked = Boolean(locked);
+
+    if (input?.gpConnected && this.cells.length === 9 && !this.finished) {
+      if (input.navX !== 0 || input.navY !== 0) {
+        const row = (Math.floor(this.cursorIdx / 3) + input.navY + 3) % 3;
+        const col = ((this.cursorIdx % 3) + input.navX + 3) % 3;
+        this.cursorIdx = row * 3 + col;
+        this.ctx.audio.playRouletteTick();
+      }
+      for (let i = 0; i < 9; i++) {
+        this.cells[i].classList.toggle('gp-focus', i === this.cursorIdx);
+      }
+      if (!locked && input.gpConfirmJustPressed) {
+        this._handleLocalClick(this.cursorIdx);
+      }
+    }
+
     if (!locked && !this.finished && this.ctx.isBotMode && this.turn === 'b' && !this.botTimer) {
       this.botTimer = setTimeout(() => {
         this.botTimer = null;

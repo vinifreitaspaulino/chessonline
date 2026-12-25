@@ -1071,3 +1071,13 @@
 .rps-emoji {
   font-size: 1.8rem;
 }
+
+/* Gamepad focus ring for Tabletop Minigames & Roulette */
+.ttt-cell.gp-focus,
+.rps-btn.gp-focus,
+.roulette-slot.gp-focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(230, 57, 70, 0.22);
+  transform: scale(1.04);
+}

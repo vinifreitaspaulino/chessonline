@@ -208,6 +208,11 @@
   background: #171a21 !important;
 }
 
+.sq.gp-cursor {
+  box-shadow: inset 0 0 0 3px #111318, inset 0 0 0 6px var(--accent);
+  z-index: 3;
+}
+
 .sq.in-check {
   background: rgba(230, 57, 70, 0.28) !important;
 }

@@ -39,6 +39,7 @@ export class RpsDuelMinigame extends BaseMinigame {
     this.arenaEl = null;
     this.choiceBtns = [];
     this._nextTimer = null;
+    this.cursorIdx = 0;
   }
 
   init() {
@@ -82,8 +83,32 @@ export class RpsDuelMinigame extends BaseMinigame {
     this._render();
   }
 
-  update(_dt, _input, _remoteState, { locked }) {
+  update(_dt, input, _remoteState, { locked }) {
     this._locked = Boolean(locked);
+    if (!input?.gpConnected || this.finished || this.choiceBtns.length !== 3) return;
+
+    if (input.navX !== 0) {
+      this.cursorIdx = (this.cursorIdx + input.navX + 3) % 3;
+      this.ctx.audio.playRouletteTick();
+    }
+    for (let i = 0; i < 3; i++) {
+      this.choiceBtns[i].classList.toggle('gp-focus', i === this.cursorIdx);
+    }
+
+    if (!locked && !this.revealing) {
+      if (input.gpConfirmJustPressed) {
+        this._pickLocal(CHOICES[this.cursorIdx].id);
+      } else if (input.gpJustPressedX) {
+        this.cursorIdx = 0;
+        this._pickLocal('rock');
+      } else if (input.gpJustPressedY) {
+        this.cursorIdx = 1;
+        this._pickLocal('paper');
+      } else if (input.gpJustPressedB) {
+        this.cursorIdx = 2;
+        this._pickLocal('scissors');
+      }
+    }
   }
 
   _pickLocal(choiceId) {
