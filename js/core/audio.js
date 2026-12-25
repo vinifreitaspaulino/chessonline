@@ -165,6 +165,19 @@ export class AudioManager {
     this._tone({ type: 'sawtooth', freqStart: 160, freqEnd: 70, duration: 0.14, gainPeak: 0.24 });
   }
 
+  playReload(done = false) {
+    if (done) {
+      this._tone({ type: 'triangle', freqStart: 520, freqEnd: 780, duration: 0.08, gainPeak: 0.18 });
+    } else {
+      this._tone({ type: 'square', freqStart: 320, freqEnd: 200, duration: 0.07, gainPeak: 0.14 });
+    }
+  }
+
+  playPowerup() {
+    this._tone({ type: 'triangle', freqStart: 587, freqEnd: 880, duration: 0.1, gainPeak: 0.22, delay: 0 });
+    this._tone({ type: 'triangle', freqStart: 880, freqEnd: 1175, duration: 0.14, gainPeak: 0.22, delay: 0.08 });
+  }
+
   playShift(perfect = true) {
     if (perfect) {
       this._tone({ type: 'triangle', freqStart: 480, freqEnd: 920, duration: 0.11, gainPeak: 0.22 });

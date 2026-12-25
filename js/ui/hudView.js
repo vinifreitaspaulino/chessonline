@@ -22,6 +22,79 @@ function formatDuration(sec) {
   return `${mm}:${ss}`;
 }
 
+const TOUCH_ICONS = {
+  // Single bullet (Fire)
+  bullet: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.2c2.1 2.1 3.1 4.8 3.1 7.6v7.4H8.9V9.8c0-2.8 1-5.5 3.1-7.6z" fill="currentColor"/>
+    <rect x="8.3" y="18.6" width="7.4" height="2.6" rx="0.8" fill="currentColor"/>
+    <line x1="8.9" y1="12.2" x2="15.1" y2="12.2" stroke="rgba(0,0,0,0.28)" stroke-width="1.2"/>
+  </svg>`,
+  // Multiple bullets + reload arc (Reload)
+  reload: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6.2 7.5c1-1 1.5 0.5 1.5 2.5v6.2H4.7V10c0-2 0.5-3.5 1.5-2.5z" fill="currentColor"/>
+    <path d="M12 5.2c1.2 1.2 1.7 2.8 1.7 4.8v6.2h-3.4V10c0-2 0.5-3.6 1.7-4.8z" fill="currentColor"/>
+    <path d="M17.8 7.5c1 1 1.5 2.5 1.5 4.5v4.2h-3V12c0-2 0.5-3.5 1.5-4.5z" fill="currentColor"/>
+    <path d="M5.5 19.2h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M18.6 5.2a7.2 7.2 0 0 0-12.5-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M18.8 2.4v3.1h-3.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  // Reticle / Scope (ADS)
+  ads: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="12" y1="2.2" x2="12" y2="7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <line x1="12" y1="17" x2="12" y2="21.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <line x1="2.2" y1="12" x2="7" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <line x1="17" y1="12" x2="21.8" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+  </svg>`,
+  // Sword (King melee)
+  sword: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M19.5 4.5l-2.2 6.2-6.8 6.8-2-2 6.8-6.8z" fill="currentColor"/>
+    <path d="M7.2 12.8l4 4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M5 19l3.2-3.2" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`,
+  // Bow & Arrow (Archery)
+  bow: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M7.5 4.5C13.5 6.5 16.5 10.5 16.5 16.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+    <line x1="7.5" y1="4.5" x2="16.5" y2="16.5" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.5"/>
+    <line x1="5" y1="19" x2="19.2" y2="4.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M15.2 4.5h4.3v4.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  // Shift Up (Drag Race)
+  shiftUp: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6.5 15.5L12 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M6.5 10.2L12 4.7l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="6.5" y1="19.5" x2="17.5" y2="19.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+  </svg>`,
+  // Flame (Nitro)
+  nitro: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12.6 2.6c.4 3.4-2.2 4.9-2.2 7.5 0 1.3.9 2.2 2 2.2 1.5 0 2.5-1.5 2.4-3.4 2.5 1.8 3.9 4.5 3.9 7.2A6.7 6.7 0 0 1 12 22a6.7 6.7 0 0 1-6.7-6.7c0-4.4 3.5-7.8 7.3-12.7z" fill="currentColor"/>
+  </svg>`,
+  // Lightning bolt (Kart default turbo)
+  turbo: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M13.5 2.5L5.5 13.5h5.8L10 21.5l8.5-11.2h-5.8z" fill="currentColor"/>
+  </svg>`,
+  // Mario Kart items
+  mushroom: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 13.2C4 7.6 7.6 4 12 4s8 3.6 8 9.2H4z" fill="#ffffff"/>
+    <circle cx="9.2" cy="9.2" r="1.7" fill="#e63946"/>
+    <circle cx="14.8" cy="8.8" r="1.5" fill="#e63946"/>
+    <rect x="8.8" y="13.2" width="6.4" height="6.2" rx="1.8" fill="#fde68a"/>
+  </svg>`,
+  banana: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M16.5 4.2c1.2 4.8-1.4 10.6-6.2 13.4-2.2 1.3-4.6 1.6-6.1 1.1 2.8 1.9 7.6 1.6 11.4-1.2 3.8-2.8 5.2-7.8 2.9-12.4l-2-.9z" fill="#facc15" stroke="#111318" stroke-width="1"/>
+  </svg>`,
+  shell: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <ellipse cx="12" cy="13.5" rx="7.8" ry="6.2" fill="#ffffff"/>
+    <path d="M5.4 13.5a6.6 5.2 0 0 1 13.2 0z" fill="#111318"/>
+    <polygon points="12,8.5 14.5,11 13.6,13.5 10.4,13.5 9.5,11" fill="#ffffff"/>
+    <rect x="4.6" y="13.2" width="14.8" height="2.4" rx="1.2" fill="#fde68a"/>
+  </svg>`,
+  star: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.8l2.7 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.5 3 1.1-6.2L3 9.4l6.3-.9z" fill="#facc15" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+  </svg>`,
+};
+
 export class HudView {
   constructor() {
     // Top duel HUD
@@ -48,8 +121,10 @@ export class HudView {
     this.hitmarker = document.getElementById('hitmarker');
     this.damageFlash = document.getElementById('damage-flash');
     this.btnTouchPrimary = document.getElementById('btn-touch-primary');
+    this.btnTouchSecondary = document.getElementById('btn-touch-secondary');
     this.btnTouchLeftFire = document.getElementById('btn-touch-left-fire');
     this.btnTouchAds = document.getElementById('btn-touch-ads');
+    this.btnTouchReload = document.getElementById('btn-touch-reload');
 
     // Drag elements
     this.dragRoot = document.getElementById('hud-drag');
@@ -72,15 +147,43 @@ export class HudView {
     this._hitTimer = null;
     this._dmgTimer = null;
     this._bannerTimer = null;
+    this._currentMode = null;
   }
 
   setMode(minigameId) {
+    this._currentMode = minigameId;
     const meta = CONFIG.MINIGAME_META[minigameId];
     if (this.modeName) this.modeName.textContent = meta ? meta.title : 'DUELO';
     const isShooter = minigameId === 'fps_hitscan' || minigameId === 'archery';
     this.fpsRoot?.classList.toggle('hidden', !isShooter);
     this.dragRoot?.classList.toggle('hidden', minigameId !== 'drag_race');
     this.setAdsState(false, false);
+
+    // Apply crisp icon-only SVG symbols to all touch buttons for this mode
+    if (this.btnTouchAds) this.btnTouchAds.innerHTML = TOUCH_ICONS.ads;
+    if (this.btnTouchReload) this.btnTouchReload.innerHTML = TOUCH_ICONS.reload;
+    if (this.btnTouchSecondary) this.btnTouchSecondary.innerHTML = TOUCH_ICONS.nitro;
+
+    if (minigameId === 'archery') {
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.bow;
+      if (this.btnTouchLeftFire) this.btnTouchLeftFire.innerHTML = TOUCH_ICONS.bow;
+    } else if (minigameId === 'drag_race') {
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.shiftUp;
+    } else if (minigameId === 'kart_race') {
+      this.setKartItemIcon(null);
+    } else {
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.bullet;
+      if (this.btnTouchLeftFire) this.btnTouchLeftFire.innerHTML = TOUCH_ICONS.bullet;
+    }
+  }
+
+  setKartItemIcon(itemId) {
+    if (!this.btnTouchPrimary) return;
+    if (itemId && TOUCH_ICONS[itemId]) {
+      this.btnTouchPrimary.innerHTML = TOUCH_ICONS[itemId];
+    } else {
+      this.btnTouchPrimary.innerHTML = TOUCH_ICONS.turbo;
+    }
   }
 
   setDuelFighters({
@@ -101,17 +204,17 @@ export class HudView {
     }
   }
 
-  setWeaponBadge(text, isWideHipfire = false) {
+  setWeaponBadge(text, isWideHipfire = false, isMelee = false) {
     if (this.weaponBadge) this.weaponBadge.textContent = text;
-    const isSword = Boolean(text && text.includes('ESPADA'));
-    if (this.btnTouchPrimary) {
-      this.btnTouchPrimary.textContent = isSword ? 'ATACAR' : 'ATIRAR';
+    const isSword = Boolean(isMelee || (text && text.includes('ESPADA')));
+    if (this._currentMode !== 'archery') {
+      const icon = isSword ? TOUCH_ICONS.sword : TOUCH_ICONS.bullet;
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = icon;
+      if (this.btnTouchLeftFire) this.btnTouchLeftFire.innerHTML = icon;
     }
-    if (this.btnTouchLeftFire) {
-      this.btnTouchLeftFire.textContent = isSword ? 'ATACAR' : 'ATIRAR';
-    }
-    if (this.btnTouchAds && isSword) {
-      this.btnTouchAds.classList.add('hidden');
+    if (isSword) {
+      this.btnTouchAds?.classList.add('hidden');
+      this.btnTouchReload?.classList.add('hidden');
     }
     this.crosshair?.classList.toggle('wide-spread', isWideHipfire);
   }

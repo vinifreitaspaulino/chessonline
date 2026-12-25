@@ -84,7 +84,12 @@ export class FpsHitscanMinigame extends BaseMinigame {
     this.recoilOffset = 0;
     this.swordSwing = 0;
     this.isAiming = false;
-    this.burstHeat = 0; // Builds spread during rapid auto fire (SMG/Rifle)
+    this.burstHeat = 0;
+    this.magSize = this.localWeapon.magSize || 0;
+    this.ammo = this.magSize;
+    this.reloading = false;
+    this.reloadLeft = 0;
+    this.sniperHolding = false;
     this.coverBoxes = [];
     this.coverMeshes = [];
     this.tracers = [];
@@ -293,11 +298,26 @@ export class FpsHitscanMinigame extends BaseMinigame {
     camera.rotation.set(this.pitch, this.yaw, 0);
 
     hud.setMode('fps_hitscan');
-    hud.setWeaponBadge(
-      `${this.localWeapon.pieceLabel} • ${this.localWeapon.name.toUpperCase()}`,
-      this.localWeapon.spread >= 0.045
-    );
+    this._syncWeaponBadge();
     this._syncHudBars();
+  }
+
+  _syncWeaponBadge() {
+    const w = this.localWeapon;
+    let text = `${w.pieceLabel} • ${w.name.toUpperCase()}`;
+    if (!w.melee && this.magSize > 0) {
+      text += this.reloading ? ' • RECARREGANDO...' : ` • ${this.ammo}/${this.magSize}`;
+    }
+    this.ctx.hud.setWeaponBadge(text, w.spread >= 0.045, w.melee);
+  }
+
+  _startReload() {
+    if (this.localWeapon.melee || this.reloading || this.magSize <= 0) return;
+    this.reloading = true;
+    this.reloadLeft = (this.localWeapon.reloadMs || 1300) / 1000;
+    this.sniperHolding = false;
+    this.ctx.audio.playReload(false);
+    this._syncWeaponBadge();
   }
 
   _getGroundHeight(x, z) {
@@ -345,8 +365,46 @@ export class FpsHitscanMinigame extends BaseMinigame {
     // Decay burst spread heat
     this.burstHeat = Math.max(0, this.burstHeat - dt * 1.8);
 
-    // ---- ADS (Aim Down Sights) State & Smooth FOV Zoom ----
-    const aimingNow = Boolean(input.aiming && !this.localWeapon.melee && !this.finished);
+    // ---- Reload Progress & Manual Reload ----
+    if (!locked && !this.finished && !this.localWeapon.melee) {
+      if (input.reloadJustPressed && !this.reloading && this.ammo < this.magSize) {
+        this._startReload();
+      }
+      if (this.reloading) {
+        this.reloadLeft -= dt;
+        if (this.reloadLeft <= 0) {
+          this.reloading = false;
+          this.reloadLeft = 0;
+          this.ammo = this.magSize;
+          this.ctx.audio.playReload(true);
+          this._syncWeaponBadge();
+        }
+      }
+    }
+
+    // ---- COD Mobile Auto-ADS State Machine ----
+    // 1. While reloading -> ADS is ALWAYS deactivated (even if fire is still held)
+    // 2. While holding fire (and not reloading, with ammo > 0) -> ADS activates automatically
+    // 3. On releasing fire -> ADS deactivates automatically (and Sniper fires on release!)
+    const canAim = !this.localWeapon.melee && !this.finished && !this.reloading;
+    let shouldFireOnRelease = false;
+
+    if (this.localWeapon.fireOnRelease && !locked && canAim) {
+      if (input.primaryPressed && this.ammo > 0) {
+        this.sniperHolding = true;
+      } else if (input.primaryJustReleased && this.sniperHolding) {
+        this.sniperHolding = false;
+        shouldFireOnRelease = true;
+      } else if (!input.primaryPressed) {
+        this.sniperHolding = false;
+      }
+    } else {
+      this.sniperHolding = false;
+    }
+
+    const autoAdsFromFire = canAim && !locked && input.primaryPressed && this.ammo > 0;
+    const aimingNow = canAim && !input.primaryJustReleased && (autoAdsFromFire || Boolean(input.aiming));
+
     if (aimingNow !== this.isAiming) {
       this.isAiming = aimingNow;
       hud.setAdsState(aimingNow, Boolean(this.localWeapon.hasScope));
@@ -357,11 +415,11 @@ export class FpsHitscanMinigame extends BaseMinigame {
 
     const targetFov = aimingNow ? (this.localWeapon.adsFov || 58) : BASE_FOV;
     if (Math.abs(camera.fov - targetFov) > 0.15) {
-      camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt * 14));
+      camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt * 15));
       camera.updateProjectionMatrix();
     }
 
-    // Smooth weapon recoil / ADS centering / sword swing animation
+    // Smooth weapon recoil / ADS centering / reload dip / sword swing animation
     this.recoilOffset = lerp(this.recoilOffset, 0, Math.min(1, dt * 15));
     this.swordSwing = lerp(this.swordSwing, 0, Math.min(1, dt * 12));
     if (this.weaponGroup) {
@@ -371,7 +429,11 @@ export class FpsHitscanMinigame extends BaseMinigame {
         this.weaponGroup.position.z = this.weaponBasePos.z - this.swordSwing * 0.22;
       } else {
         const targetX = aimingNow ? 0.08 : this.weaponBasePos.x;
-        const targetY = aimingNow ? this.weaponBasePos.y + 0.05 : this.weaponBasePos.y;
+        const targetY = this.reloading
+          ? this.weaponBasePos.y - 0.16
+          : aimingNow
+            ? this.weaponBasePos.y + 0.05
+            : this.weaponBasePos.y;
         this.weaponGroup.position.x = lerp(this.weaponGroup.position.x, targetX, Math.min(1, dt * 14));
         this.weaponGroup.position.y = lerp(this.weaponGroup.position.y, targetY, Math.min(1, dt * 14));
         this.weaponGroup.position.z = this.weaponBasePos.z + this.recoilOffset;
@@ -400,7 +462,7 @@ export class FpsHitscanMinigame extends BaseMinigame {
     }
 
     // Camera look (extra fine precision when Sniper scope is active)
-    const scopeLookScale = aimingNow && this.localWeapon.hasScope ? 0.62 : 1.0;
+    const scopeLookScale = aimingNow && this.localWeapon.hasScope ? 0.58 : 1.0;
     this.yaw -= input.lookDeltaX * scopeLookScale;
     this.pitch = clamp(this.pitch - input.lookDeltaY * scopeLookScale, -1.25, 1.25);
 
@@ -427,14 +489,12 @@ export class FpsHitscanMinigame extends BaseMinigame {
       this.pos.x += wishX * speed * dt;
       this.pos.z += wishZ * speed * dt;
 
-      // Prevent stepping up sheer platform faces (must use ramps!)
       const nextGround = this._getGroundHeight(this.pos.x, this.pos.z);
       if (nextGround - prevGround > 0.55) {
         this.pos.x = prevX;
         this.pos.z = prevZ;
       }
 
-      // Arena bounds & pillar collisions
       this.pos.x = clamp(this.pos.x, -ARENA_HALF + PLAYER_RADIUS, ARENA_HALF - PLAYER_RADIUS);
       this.pos.z = clamp(this.pos.z, -ARENA_HALF + PLAYER_RADIUS, ARENA_HALF - PLAYER_RADIUS);
       for (const box of this.coverBoxes) {
@@ -444,12 +504,19 @@ export class FpsHitscanMinigame extends BaseMinigame {
       const groundY = this._getGroundHeight(this.pos.x, this.pos.z);
       this.pos.y = lerp(this.pos.y, groundY + EYE_HEIGHT, Math.min(1, dt * 18));
 
-      const wantsFire = this.localWeapon.auto
-        ? input.primaryPressed || input.primaryJustPressed
-        : input.primaryJustPressed || (input.isTouch && input.primaryPressed);
-
-      if (wantsFire) {
-        this._tryAttack();
+      // Trigger fire according to weapon type
+      if (this.localWeapon.melee) {
+        if (input.primaryPressed || input.primaryJustPressed) {
+          this._tryAttack(false);
+        }
+      } else if (this.localWeapon.fireOnRelease) {
+        if (shouldFireOnRelease) {
+          this._tryAttack(true); // Sniper fires with full ADS precision on release!
+        }
+      } else if (!this.reloading) {
+        if (input.primaryPressed || input.primaryJustPressed) {
+          this._tryAttack(aimingNow);
+        }
       }
     }
 
@@ -478,9 +545,20 @@ export class FpsHitscanMinigame extends BaseMinigame {
     }
   }
 
-  _tryAttack() {
+  _tryAttack(useAdsAccuracy = false) {
     const now = performance.now();
     if (now - this.lastShotAt < this.localWeapon.cooldownMs) return;
+
+    if (!this.localWeapon.melee && this.magSize > 0) {
+      if (this.reloading) return;
+      if (this.ammo <= 0) {
+        this._startReload();
+        return;
+      }
+      this.ammo -= 1;
+      this._syncWeaponBadge();
+    }
+
     this.lastShotAt = now;
 
     const { camera, audio, hud, sendEvent, role } = this.ctx;
@@ -497,7 +575,7 @@ export class FpsHitscanMinigame extends BaseMinigame {
     const targets = [...this.coverMeshes, this.remoteAvatar.bodyMesh, this.remoteAvatar.headMesh];
     const pellets = this.localWeapon.pellets || 1;
     const baseSpread = this.localWeapon.spread || 0;
-    const adsMult = this.isAiming ? (this.localWeapon.adsSpreadMult ?? 0.35) : 1.0;
+    const adsMult = useAdsAccuracy ? (this.localWeapon.adsSpreadMult ?? 0.35) : 1.0;
     const effectiveSpread = baseSpread * adsMult * (1 + this.burstHeat * 0.75);
 
     let totalDamage = 0;
@@ -525,7 +603,6 @@ export class FpsHitscanMinigame extends BaseMinigame {
           anyHit = true;
           if (hb === 'head') anyHeadshot = true;
 
-          // Distance damage falloff (strong on SMG/Shotgun at long range)
           const hitDist = first.distance || 1;
           const fStart = this.localWeapon.falloffStart || 30;
           const fMin = this.localWeapon.falloffMinMult || 0.75;
@@ -569,6 +646,11 @@ export class FpsHitscanMinigame extends BaseMinigame {
 
     if (role === 'host' && anyHit && totalDamage > 0) {
       this._hostApplyDamage(this.remoteColor, totalDamage);
+    }
+
+    // Auto-reload immediately when magazine empties (deactivating ADS until reloaded!)
+    if (this.magSize > 0 && this.ammo <= 0) {
+      this._startReload();
     }
   }
 

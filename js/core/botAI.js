@@ -419,19 +419,18 @@ export class ArcheryBotController {
 }
 
 /**
- * AI opponent controller for the 3D Kart Race oval circuit (2 laps).
+ * AI opponent controller for the 3D Kart Race (supports all 3 procedural circuits).
  */
 export class KartBotController {
   constructor(kartGame, difficulty = 'medium') {
     this.game = kartGame;
     this.cfg = BOT_DIFFICULTIES[difficulty] || BOT_DIFFICULTIES.medium;
-    this.angle = 0; // Radians around oval
-    this.lap = 0;
+    this.angle = 0;
     this.startedAt = 0;
     this.finished = false;
-    this.laneOffset = 2.0;
     this.boostTimer = 0;
     this.boostCd = 2.5;
+    this.spinTimer = 0;
   }
 
   update(dt, locked) {
@@ -439,15 +438,36 @@ export class KartBotController {
     if (this.startedAt === 0) this.startedAt = performance.now();
 
     if (!this.finished) {
+      if (this.spinTimer > 0) this.spinTimer = Math.max(0, this.spinTimer - dt);
+
+      // Check if bot gets hit by a player's banana or red shell
+      const curPos = this._evalPos(this.angle);
+      for (let i = this.game.bananas.length - 1; i >= 0; i--) {
+        const b = this.game.bananas[i];
+        if (Math.hypot(curPos.x - b.x, curPos.z - b.z) < 2.2) {
+          this.game._removeHazardMesh(b.mesh);
+          this.game.bananas.splice(i, 1);
+          this.spinTimer = 1.2;
+        }
+      }
+      for (let i = this.game.shells.length - 1; i >= 0; i--) {
+        const s = this.game.shells[i];
+        if (s.ownerColor === 'w' && Math.hypot(curPos.x - s.x, curPos.z - s.z) < 2.4) {
+          this.game._removeHazardMesh(s.mesh);
+          this.game.shells.splice(i, 1);
+          this.spinTimer = 1.3;
+        }
+      }
+
       this.boostCd -= dt;
-      if (this.boostCd <= 0) {
+      if (this.boostCd <= 0 && this.spinTimer <= 0) {
         this.boostTimer = 1.4;
         this.boostCd = 5.0;
       }
       const boosting = this.boostTimer > 0;
       if (boosting) this.boostTimer = Math.max(0, this.boostTimer - dt);
 
-      const angularSpeed = (boosting ? 0.96 : 0.72) * this.cfg.dragSpeedMult;
+      const angularSpeed = (this.spinTimer > 0 ? 0.22 : boosting ? 0.94 : 0.7) * this.cfg.dragSpeedMult;
       this.angle += angularSpeed * dt;
       if (this.angle >= Math.PI * 2 * 2) {
         this.finished = true;
@@ -462,20 +482,32 @@ export class KartBotController {
     return this.getState();
   }
 
+  _evalPos(a) {
+    const samples = this.game.samples;
+    if (!samples || samples.length === 0) return { x: 37, z: 0, tx: 0, tz: -1 };
+    const norm = (((a / (Math.PI * 2)) % 1) + 1) % 1;
+    const f = norm * samples.length;
+    const i0 = Math.floor(f) % samples.length;
+    const i1 = (i0 + 1) % samples.length;
+    const t = f - Math.floor(f);
+    const s0 = samples[i0];
+    const s1 = samples[i1];
+    return {
+      x: s0.x + (s1.x - s0.x) * t + s0.nx * 1.8,
+      z: s0.z + (s1.z - s0.z) * t + s0.nz * 1.8,
+      tx: s0.tx,
+      tz: s0.tz,
+    };
+  }
+
   getState() {
-    const a = this.angle;
-    const rx = 36 + this.laneOffset;
-    const rz = 22 + this.laneOffset;
-    const x = Math.cos(a) * rx;
-    const z = -Math.sin(a) * rz;
-    const tx = -Math.sin(a) * rx;
-    const tz = -Math.cos(a) * rz;
-    const ry = Math.atan2(-tx, -tz);
-    const progress = clamp((a / (Math.PI * 2 * 2)) * 100, 0, 100);
+    const p = this._evalPos(this.angle);
+    const ry = Math.atan2(-p.tx, -p.tz);
+    const progress = clamp((this.angle / (Math.PI * 2 * 2)) * 100, 0, 100);
     return {
       t: performance.now(),
-      x,
-      z,
+      x: p.x,
+      z: p.z,
       ry,
       progress,
       boost: this.boostTimer > 0,

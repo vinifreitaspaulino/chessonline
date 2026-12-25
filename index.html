@@ -286,7 +286,7 @@
         <button class="roulette-slot" type="button" data-minigame="kart_race">
           <span class="slot-tag">04</span>
           <strong>CORRIDA KART</strong>
-          <small>Circuito Oval • 2 Voltas</small>
+          <small>3 Pistas • Poderes • 2 Voltas</small>
         </button>
         <button class="roulette-slot" type="button" data-minigame="tic_tac_toe">
           <span class="slot-tag">05</span>
@@ -388,26 +388,33 @@
       </div>
     </div>
 
-    <!-- Mobile Touch Controls (COD Mobile / Free Fire inspired layout) -->
+    <!-- Mobile Touch Controls (Icon-only symbols across all modes) -->
     <div id="touch-controls" class="touch-controls hidden">
       <div id="touch-left-zone" class="touch-left-zone">
         <div id="touch-joystick-base" class="joystick-base hidden">
           <div id="touch-joystick-knob" class="joystick-knob"></div>
         </div>
         <div id="touch-steer-pad" class="touch-steer-pad hidden">
-          <button id="btn-touch-left" class="touch-btn touch-btn-steer" type="button" aria-label="Esquerda">◀</button>
-          <button id="btn-touch-right" class="touch-btn touch-btn-steer" type="button" aria-label="Direita">▶</button>
+          <button id="btn-touch-left" class="touch-btn touch-btn-steer" type="button" aria-label="Esquerda">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5L8.5 12l7 6.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button id="btn-touch-right" class="touch-btn touch-btn-steer" type="button" aria-label="Direita">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5L15.5 12l-7 6.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </div>
 
-      <button id="btn-touch-left-fire" class="touch-btn touch-btn-left-fire hidden" type="button" aria-label="Atirar Esquerda">ATIRAR</button>
+      <button id="btn-touch-left-fire" class="touch-btn touch-btn-left-fire hidden" type="button" aria-label="Atirar Esquerda"></button>
 
       <div id="touch-right-zone" class="touch-right-zone"></div>
 
       <div class="touch-action-buttons">
-        <button id="btn-touch-ads" class="touch-btn touch-btn-ads hidden" type="button" aria-label="Mirar">MIRAR</button>
-        <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button">NITRO</button>
-        <button id="btn-touch-primary" class="touch-btn touch-btn-primary" type="button">ATIRAR</button>
+        <div class="touch-aux-row">
+          <button id="btn-touch-reload" class="touch-btn touch-btn-reload hidden" type="button" aria-label="Recarregar"></button>
+          <button id="btn-touch-ads" class="touch-btn touch-btn-ads hidden" type="button" aria-label="Mirar"></button>
+        </div>
+        <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button" aria-label="Nitro"></button>
+        <button id="btn-touch-primary" class="touch-btn touch-btn-primary" type="button" aria-label="Ação Principal"></button>
       </div>
     </div>
   </section>
