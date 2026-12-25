@@ -181,6 +181,33 @@
   background: var(--surface);
 }
 
+.bot-row {
+  display: flex;
+  gap: 10px;
+}
+
+.bot-select {
+  height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.bot-select:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.bot-row .btn {
+  flex: 1;
+}
+
 /* Waiting Room */
 .lobby-waiting {
   display: flex;

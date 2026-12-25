@@ -25,12 +25,14 @@ export class LobbyView {
   constructor({
     onCreateRoom,
     onJoinRoom,
+    onPlayBot,
     onCancelRoom,
     onUpdatePreferences,
     onClearHistory,
   }) {
     this.onCreateRoom = onCreateRoom;
     this.onJoinRoom = onJoinRoom;
+    this.onPlayBot = onPlayBot;
     this.onCancelRoom = onCancelRoom;
     this.onUpdatePreferences = onUpdatePreferences;
     this.onClearHistory = onClearHistory;
@@ -47,6 +49,8 @@ export class LobbyView {
     this.btnCreate = document.getElementById('btn-create-room');
     this.formJoin = document.getElementById('form-join-room');
     this.inputCode = document.getElementById('input-room-code');
+    this.btnPlayBot = document.getElementById('btn-play-bot');
+    this.selectBotDifficulty = document.getElementById('select-bot-difficulty');
     this.btnCopyLink = document.getElementById('btn-copy-link');
     this.btnCancel = document.getElementById('btn-cancel-room');
 
@@ -72,6 +76,11 @@ export class LobbyView {
   _bind() {
     this.btnCreate?.addEventListener('click', () => {
       this.onCreateRoom?.();
+    });
+
+    this.btnPlayBot?.addEventListener('click', () => {
+      const diff = this.selectBotDifficulty?.value || 'medium';
+      this.onPlayBot?.(diff);
     });
 
     this.inputCode?.addEventListener('input', () => {

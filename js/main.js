@@ -6,6 +6,12 @@
 
 import { CONFIG, PHASES } from './config.js';
 import { debugConsole } from './core/debugConsole.js';
+import {
+  BOT_DIFFICULTIES,
+  chooseBotChessMove,
+  DragBotController,
+  FpsBotController,
+} from './core/botAI.js';
 import { StateManager } from './core/stateManager.js';
 import { storage } from './core/storage.js';
 import { AudioManager } from './core/audio.js';
@@ -135,12 +141,15 @@ const session = {
   role: null, // 'host' | 'guest'
   localColor: 'w',
   opponentName: 'Oponente',
+  isBotMode: false,
+  botDifficulty: 'medium',
+  botMoveTimer: null,
   matchStartedAt: 0,
   stats: { whiteDuelWins: 0, blackDuelWins: 0, totalDuels: 0 },
   rematchRequestedByLocal: false,
   rematchRequestedByPeer: false,
   awaitingMoveConfirmation: false,
-  activeDuel: null, // { minigameId, seed, pendingCapture, durationSec, instance, startedAt, countdownLeft, timeLeft, lastSyncAt, lastRemoteTimestamp, remoteState, ending }
+  activeDuel: null, // { minigameId, seed, pendingCapture, durationSec, instance, botController, countdownLeft, timeLeft, lastSyncAt, lastRemoteTimestamp, remoteState, ending }
 };
 
 // ---- Board DOM Refs ----
@@ -192,6 +201,7 @@ setInterval(() => {
 const lobby = new LobbyView({
   onCreateRoom: () => {
     audio.unlock();
+    session.isBotMode = false;
     const nick = storage.getPreferences().nickname;
     const code = network.createRoom(nick);
     session.roomCode = code;
@@ -201,6 +211,7 @@ const lobby = new LobbyView({
   },
   onJoinRoom: (code) => {
     audio.unlock();
+    session.isBotMode = false;
     try {
       const nick = storage.getPreferences().nickname;
       const clean = network.joinRoom(code, nick);
@@ -211,6 +222,18 @@ const lobby = new LobbyView({
     } catch (err) {
       showBanner(err.message || 'Erro ao entrar na sala.');
     }
+  },
+  onPlayBot: (difficulty) => {
+    audio.unlock();
+    network.leaveRoom();
+    const diff = BOT_DIFFICULTIES[difficulty] ? difficulty : 'medium';
+    session.isBotMode = true;
+    session.botDifficulty = diff;
+    session.role = 'host';
+    session.localColor = 'w';
+    session.roomCode = 'SOLO';
+    session.opponentName = `Bot (${BOT_DIFFICULTIES[diff].label})`;
+    startNewMatch();
   },
   onCancelRoom: () => {
     network.leaveRoom();
@@ -259,12 +282,18 @@ document.getElementById('btn-board-sound')?.addEventListener('click', () => {
 document.getElementById('btn-resign')?.addEventListener('click', () => {
   if (fsm.getPhase() !== PHASES.BOARD) return;
   if (!window.confirm('Tem certeza que deseja desistir desta partida?')) return;
-  network.send('match_control', { type: 'RESIGN', color: session.localColor });
+  if (!session.isBotMode) {
+    network.send('match_control', { type: 'RESIGN', color: session.localColor });
+  }
   const winner = session.localColor === 'w' ? 'b' : 'w';
   endMatch(winner, 'resign');
 });
 
 document.getElementById('btn-rematch')?.addEventListener('click', () => {
+  if (session.isBotMode) {
+    startNewMatch();
+    return;
+  }
   if (!network.connected) return;
   if (session.rematchRequestedByPeer) {
     network.send('match_control', { type: 'REMATCH_ACCEPT' });
@@ -277,6 +306,9 @@ document.getElementById('btn-rematch')?.addEventListener('click', () => {
 });
 
 const returnToLobby = () => {
+  clearTimeout(session.botMoveTimer);
+  session.botMoveTimer = null;
+  session.isBotMode = false;
   cleanupDuel();
   roulette.cancel();
   network.leaveRoom();
@@ -291,6 +323,8 @@ document.getElementById('btn-disconnect-lobby')?.addEventListener('click', retur
 
 // ---- Match Lifecycle ----
 function startNewMatch() {
+  clearTimeout(session.botMoveTimer);
+  session.botMoveTimer = null;
   cleanupDuel();
   roulette.cancel();
   chess.reset();
@@ -306,12 +340,31 @@ function startNewMatch() {
 
   if (boardRoomCodeEl) boardRoomCodeEl.textContent = session.roomCode || '----';
   if (boardConnStatusEl) {
-    boardConnStatusEl.textContent = 'Conectado';
+    boardConnStatusEl.textContent = session.isBotMode ? 'Modo Solo' : 'Conectado';
     boardConnStatusEl.className = 'status-pill status-connected';
+  }
+  if (boardPingEl) {
+    boardPingEl.textContent = session.isBotMode ? 'Offline' : '-- ms';
   }
 
   fsm.transition(PHASES.BOARD);
   renderBoardChrome();
+}
+
+function maybeScheduleBotChessMove() {
+  clearTimeout(session.botMoveTimer);
+  session.botMoveTimer = null;
+  if (!session.isBotMode) return;
+  if (fsm.getPhase() !== PHASES.BOARD) return;
+  if (chess.getTurn() !== 'b') return;
+
+  session.botMoveTimer = setTimeout(() => {
+    session.botMoveTimer = null;
+    if (!session.isBotMode || fsm.getPhase() !== PHASES.BOARD || chess.getTurn() !== 'b') return;
+    const move = chooseBotChessMove(chess, session.botDifficulty);
+    if (!move) return;
+    handleHostAuthoritativeMove(move.from, move.to, move.promotion || 'q');
+  }, 650);
 }
 
 function renderBoardChrome() {
@@ -447,7 +500,10 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q') {
 
   if (res.gameOver?.over) {
     endMatch(res.gameOver.winner, res.gameOver.reason);
+    return;
   }
+
+  maybeScheduleBotChessMove();
 }
 
 // ---- Roulette & 3D Duel Orchestration ----
@@ -490,7 +546,9 @@ function startDuelArena(duelConfig) {
     pendingCapture: duelConfig.pendingCapture,
     audio,
     hud,
-    sendEvent: (ev) => network.send('duel_event', ev),
+    sendEvent: (ev) => {
+      if (!session.isBotMode) network.send('duel_event', ev);
+    },
     onFinish: (winnerColor, reason) => {
       if (session.role === 'host') {
         hostConcludeDuel(winnerColor, reason);
@@ -505,12 +563,19 @@ function startDuelArena(duelConfig) {
 
   instance.init();
 
+  const botController = session.isBotMode
+    ? duelConfig.minigameId === 'drag_race'
+      ? new DragBotController(instance, session.botDifficulty)
+      : new FpsBotController(instance, session.botDifficulty)
+    : null;
+
   const duelState = {
     minigameId: duelConfig.minigameId,
     seed: duelConfig.seed,
     pendingCapture: duelConfig.pendingCapture,
     durationSec: duelConfig.durationSec || CONFIG.DUEL_DURATION_SEC,
     instance,
+    botController,
     countdownLeft: 3.0,
     lastCountdownDigit: 4,
     timeLeft: duelConfig.durationSec || CONFIG.DUEL_DURATION_SEC,
@@ -559,13 +624,19 @@ function startDuelArena(duelConfig) {
       }
     }
 
+    if (d.botController) {
+      d.remoteState = d.botController.update(dt, locked);
+    }
+
     d.instance.update(dt, frameInput, d.remoteState, { locked });
 
-    // 25 Hz state broadcast
-    const now = performance.now();
-    if (now - d.lastSyncAt >= syncIntervalMs) {
-      d.lastSyncAt = now;
-      network.send('duel_state', d.instance.getLocalState());
+    // 25 Hz state broadcast (P2P only)
+    if (!session.isBotMode) {
+      const now = performance.now();
+      if (now - d.lastSyncAt >= syncIntervalMs) {
+        d.lastSyncAt = now;
+        network.send('duel_state', d.instance.getLocalState());
+      }
     }
   });
 }
@@ -593,7 +664,9 @@ function hostConcludeDuel(winnerColor, reason) {
     stats: { ...session.stats },
   };
 
-  network.send('duel_lifecycle', endPayload);
+  if (!session.isBotMode) {
+    network.send('duel_lifecycle', endPayload);
+  }
   applyDuelEndAndReturn(endPayload, nextKingDuel);
 }
 
@@ -635,6 +708,8 @@ function applyDuelEndAndReturn(payload, hostNextKingDuel = null) {
             hostLaunchDuel(hostNextKingDuel, 'fps_hitscan');
           }
         }, 650);
+      } else {
+        maybeScheduleBotChessMove();
       }
     }
   }, 1100);
@@ -682,7 +757,7 @@ function endMatch(winner, reason) {
     movesCount: chess.movesCount,
     whiteDuelWins: session.stats.whiteDuelWins,
     blackDuelWins: session.stats.blackDuelWins,
-    peerConnected: network.connected,
+    peerConnected: session.isBotMode || network.connected,
   });
 
   fsm.transition(PHASES.GAME_OVER);
