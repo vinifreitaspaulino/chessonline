@@ -11,14 +11,12 @@ import { debugConsole } from '../core/debugConsole.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-// Curated public Nostr relays so Host & Guest always connect to the exact same set
+// Curated public Nostr relays verified fast & reliable (without aggressive rate limits)
 const RELIABLE_NOSTR_RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
   'wss://relay.primal.net',
   'wss://relay.snort.social',
   'wss://nostr.mom',
-  'wss://relay.nostr.band',
 ];
 
 const WS_STATE_NAMES = {
@@ -110,11 +108,33 @@ export class NetworkManager {
     this._lastRelaySnapshot = '';
 
     const roomNamespace = `room_${code}`;
+    // STUN for direct LAN/WAN + public OpenRelay TURN fallback for mobile 4G/5G CGNAT
     const rtcConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:openrelay.metered.ca:80' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
       ],
     };
 

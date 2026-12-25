@@ -80,6 +80,62 @@ class DebugConsole {
       const reason = e.reason instanceof Error ? `${e.reason.name}: ${e.reason.message}` : String(e.reason);
       this._push('PROMISE', reason, 'error');
     });
+
+    // Observe all RTCPeerConnections (including internal Trystero/simple-peer ones)
+    if (typeof window.RTCPeerConnection === 'function' && !window.RTCPeerConnection.__monitored) {
+      const NativePC = window.RTCPeerConnection;
+      const self = this;
+      let pcCounter = 0;
+
+      const MonitoredPC = function (...args) {
+        const pc = new NativePC(...args);
+        const id = ++pcCounter;
+        const gatheredTypes = new Set();
+
+        self._push('RTC', `PC#${id} criado`, 'info');
+
+        pc.addEventListener('icecandidate', (ev) => {
+          if (ev.candidate && ev.candidate.candidate) {
+            const m = ev.candidate.candidate.match(/ typ (\w+)/);
+            const typ = m ? m[1] : 'unknown';
+            if (!gatheredTypes.has(typ)) {
+              gatheredTypes.add(typ);
+              self._push('ICE', `PC#${id} candidato obtido: ${typ}`, typ === 'relay' ? 'ok' : 'info');
+            }
+          } else if (ev.candidate === null) {
+            self._push(
+              'ICE',
+              `PC#${id} coleta concluída [${[...gatheredTypes].join(', ') || 'nenhum'}]`,
+              gatheredTypes.size > 0 ? 'info' : 'error'
+            );
+          }
+        });
+
+        pc.addEventListener('iceconnectionstatechange', () => {
+          const st = pc.iceConnectionState;
+          const lvl = st === 'connected' || st === 'completed'
+            ? 'ok'
+            : st === 'failed' || st === 'disconnected'
+              ? 'error'
+              : 'info';
+          self._push('ICE', `PC#${id} estado -> ${st}`, lvl);
+        });
+
+        pc.addEventListener('connectionstatechange', () => {
+          const st = pc.connectionState;
+          if (st === 'connected' || st === 'failed') {
+            self._push('RTC', `PC#${id} conexão -> ${st}`, st === 'connected' ? 'ok' : 'error');
+          }
+        });
+
+        return pc;
+      };
+
+      MonitoredPC.prototype = NativePC.prototype;
+      Object.setPrototypeOf(MonitoredPC, NativePC);
+      MonitoredPC.__monitored = true;
+      window.RTCPeerConnection = MonitoredPC;
+    }
   }
 
   log(tag, message, level = 'info') {
