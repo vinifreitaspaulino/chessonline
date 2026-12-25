@@ -515,9 +515,12 @@
 
       <p id="rematch-status" class="rematch-status hidden"></p>
 
-      <div class="gameover-actions">
-        <button id="btn-rematch" class="btn btn-primary" type="button">Revanche <kbd class="key-badge" data-key-gp="A" data-key-pc="ENTER"></kbd></button>
-        <button id="btn-back-lobby" class="btn btn-ghost" type="button">Voltar ao Lobby <kbd class="key-badge" data-key-gp="B" data-key-pc="ESC"></kbd></button>
+      <div class="gameover-actions gameover-actions-stack">
+        <button id="btn-analyze-match" class="btn btn-dark" type="button">📊 Analisar Partida e Pontuação</button>
+        <div class="gameover-actions-row">
+          <button id="btn-rematch" class="btn btn-primary" type="button">Revanche <kbd class="key-badge" data-key-gp="A" data-key-pc="ENTER"></kbd></button>
+          <button id="btn-back-lobby" class="btn btn-ghost" type="button">Voltar ao Lobby <kbd class="key-badge" data-key-gp="B" data-key-pc="ESC"></kbd></button>
+        </div>
       </div>
     </div>
   </section>
@@ -637,27 +640,57 @@
     </div>
   </div>
 
-  <!-- ===================== HISTORY MATCH REPLAY MODAL ===================== -->
+  <!-- ===================== POST-GAME ANALYSIS & REPLAY MODAL ===================== -->
   <div id="history-replay-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="history-replay-title">
-    <div class="modal-card replay-modal-card">
+    <div class="modal-card replay-modal-card analysis-modal-card">
       <div class="shop-head">
         <div>
-          <h3 id="history-replay-title">Rever Partida</h3>
+          <h3 id="history-replay-title">📊 Análise da Partida</h3>
           <p id="history-replay-meta" class="shop-sub"></p>
         </div>
         <button id="btn-close-history-replay" class="btn btn-ghost btn-xs" type="button">✕</button>
       </div>
 
+      <!-- White vs Black Accuracy & Classification Summary -->
+      <div class="analysis-summary">
+        <div class="acc-card acc-white">
+          <div class="acc-head">
+            <span class="acc-label">♔ Brancas</span>
+            <strong id="analysis-acc-w" class="acc-pct">--%</strong>
+          </div>
+          <div id="analysis-counts-w" class="acc-counts"></div>
+        </div>
+        <div class="acc-card acc-black">
+          <div class="acc-head">
+            <span class="acc-label">♚ Pretas</span>
+            <strong id="analysis-acc-b" class="acc-pct">--%</strong>
+          </div>
+          <div id="analysis-counts-b" class="acc-counts"></div>
+        </div>
+      </div>
+
+      <!-- Interactive SVG Evaluation Graph -->
+      <div class="analysis-graph-wrap" title="Clique no gráfico para pular para qualquer lance">
+        <svg id="analysis-graph-svg" viewBox="0 0 320 62" preserveAspectRatio="none" class="analysis-graph-svg"></svg>
+      </div>
+
       <div class="history-replay-body">
-        <div class="history-replay-board-wrap">
-          <div id="history-replay-board" class="chess-board"></div>
+        <div class="analysis-board-row">
+          <div class="eval-bar" aria-label="Barra de vantagem">
+            <div id="analysis-eval-fill" class="eval-bar-fill" style="height: 50%"></div>
+            <span id="analysis-eval-score" class="eval-bar-score">0.0</span>
+          </div>
+          <div class="history-replay-board-wrap">
+            <div id="history-replay-board" class="chess-board"></div>
+          </div>
         </div>
         <div class="history-replay-side">
+          <div id="analysis-move-verdict" class="analysis-verdict">Posição inicial • 0.0</div>
           <div class="replay-controls">
-            <button id="btn-hreplay-first" class="replay-btn" type="button">⏮</button>
-            <button id="btn-hreplay-prev" class="replay-btn" type="button">◀</button>
-            <button id="btn-hreplay-next" class="replay-btn" type="button">▶</button>
-            <button id="btn-hreplay-last" class="replay-btn" type="button">⏭</button>
+            <button id="btn-hreplay-first" class="replay-btn" type="button" title="Início">⏮</button>
+            <button id="btn-hreplay-prev" class="replay-btn" type="button" title="Lance anterior">◀</button>
+            <button id="btn-hreplay-next" class="replay-btn" type="button" title="Próximo lance">▶</button>
+            <button id="btn-hreplay-last" class="replay-btn" type="button" title="Último lance">⏭</button>
           </div>
           <div id="history-replay-moves" class="move-list"></div>
         </div>

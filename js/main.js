@@ -29,6 +29,7 @@ import { gamepad, GP_BTN } from './core/gamepad.js';
 import { NetworkManager } from './network/networkManager.js';
 import { ChessController } from './chess/chessController.js';
 import { BoardView } from './chess/boardView.js';
+import { analyzeMatchMoves } from './chess/matchAnalyzer.js';
 import { ArenaEngine } from './arena/arenaEngine.js';
 import { FpsHitscanMinigame } from './arena/minigames/fpsHitscan.js';
 import { DragRaceMinigame } from './arena/minigames/dragRace.js';
@@ -253,48 +254,132 @@ const shop = new ShopView({
   },
 });
 
-// ---- Saved History Replay Modal ----
+// ---- Post-Game Analysis & Saved History Replay Modal ----
 const historyReplayModal = document.getElementById('history-replay-modal');
 const historyReplayTitle = document.getElementById('history-replay-title');
 const historyReplayMeta = document.getElementById('history-replay-meta');
 const historyReplayMovesEl = document.getElementById('history-replay-moves');
+const analysisAccWEl = document.getElementById('analysis-acc-w');
+const analysisAccBEl = document.getElementById('analysis-acc-b');
+const analysisCountsWEl = document.getElementById('analysis-counts-w');
+const analysisCountsBEl = document.getElementById('analysis-counts-b');
+const analysisGraphSvg = document.getElementById('analysis-graph-svg');
+const analysisEvalFillEl = document.getElementById('analysis-eval-fill');
+const analysisEvalScoreEl = document.getElementById('analysis-eval-score');
+const analysisVerdictEl = document.getElementById('analysis-move-verdict');
 const historyBoardView = new BoardView(document.getElementById('history-replay-board'));
-let historyReplayState = { moves: [], index: 0 };
+let historyReplayState = { moves: [], analysis: null, index: 0 };
+
+function formatCountsLine(c) {
+  if (!c) return '';
+  return `★${c.best || 0}  ✓${c.good || 0}  ?!${c.inaccuracy || 0}  ?${c.mistake || 0}  ??${c.blunder || 0}`;
+}
+
+function renderAnalysisGraph() {
+  if (!analysisGraphSvg || !historyReplayState.analysis) return;
+  const plies = historyReplayState.analysis.plies;
+  const n = plies.length;
+  if (n < 2) {
+    analysisGraphSvg.innerHTML = '';
+    return;
+  }
+
+  const w = 320;
+  const h = 62;
+  const pts = plies.map((p, i) => {
+    const x = (i / Math.max(1, n - 1)) * w;
+    const y = h - (p.whitePct / 100) * h;
+    return [x, y];
+  });
+
+  const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
+  const curIdx = Math.max(0, Math.min(n - 1, historyReplayState.index));
+  const [cx, cy] = pts[curIdx];
+
+  analysisGraphSvg.innerHTML = `
+    <line x1="0" y1="${(h / 2).toFixed(1)}" x2="${w}" y2="${(h / 2).toFixed(1)}" stroke="rgba(255,255,255,0.2)" stroke-dasharray="3 3" stroke-width="1"/>
+    <path d="${areaPath}" fill="rgba(255,255,255,0.88)"/>
+    <path d="${linePath}" fill="none" stroke="#e63946" stroke-width="1.8"/>
+    <line x1="${cx.toFixed(1)}" y1="0" x2="${cx.toFixed(1)}" y2="${h}" stroke="#e63946" stroke-width="1.6"/>
+    <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="#e63946" stroke="#ffffff" stroke-width="1.2"/>
+  `;
+}
+
+analysisGraphSvg?.addEventListener('click', (e) => {
+  const plies = historyReplayState.analysis?.plies;
+  if (!plies || plies.length < 2) return;
+  const rect = analysisGraphSvg.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+  historyReplayState.index = Math.round(ratio * (plies.length - 1));
+  audio.playUiClick();
+  renderHistoryReplayFrame();
+});
 
 function openHistoryReplay(matchEntry) {
   if (!matchEntry || !Array.isArray(matchEntry.moves) || matchEntry.moves.length === 0) return;
+  const analysis = analyzeMatchMoves(matchEntry.moves);
   historyReplayState = {
     moves: matchEntry.moves,
+    analysis,
     index: matchEntry.moves.length - 1,
   };
   historyBoardView.setPerspective(matchEntry.localPlayerColor || 'w');
-  historyBoardView.setSkins('w', storage.getEconomy().equippedSkins);
-  historyBoardView.setSkins('b', DEFAULT_EQUIPPED_SKINS);
+  historyBoardView.setSkins('w', matchEntry.skins?.w || storage.getEconomy().equippedSkins);
+  historyBoardView.setSkins('b', matchEntry.skins?.b || DEFAULT_EQUIPPED_SKINS);
   if (historyReplayTitle) {
-    historyReplayTitle.textContent = `Rever partida vs ${matchEntry.opponentName || 'Oponente'}`;
+    historyReplayTitle.textContent = `📊 Análise vs ${matchEntry.opponentName || 'Oponente'}`;
   }
   if (historyReplayMeta) {
-    historyReplayMeta.textContent = `${matchEntry.score?.totalMoves ?? 0} lances • Duelos ${matchEntry.score?.whiteDuelWins ?? 0}×${matchEntry.score?.blackDuelWins ?? 0}`;
+    historyReplayMeta.textContent = `${matchEntry.score?.totalMoves ?? Math.max(0, matchEntry.moves.length - 1)} lances • Duelos ${matchEntry.score?.whiteDuelWins ?? 0}×${matchEntry.score?.blackDuelWins ?? 0}`;
   }
+  if (analysisAccWEl) analysisAccWEl.textContent = `${analysis.accuracy.w.toFixed(1)}%`;
+  if (analysisAccBEl) analysisAccBEl.textContent = `${analysis.accuracy.b.toFixed(1)}%`;
+  if (analysisCountsWEl) analysisCountsWEl.textContent = formatCountsLine(analysis.counts.w);
+  if (analysisCountsBEl) analysisCountsBEl.textContent = formatCountsLine(analysis.counts.b);
+
   renderHistoryReplayFrame();
   historyReplayModal?.classList.remove('hidden');
 }
 
 function renderHistoryReplayFrame() {
-  const { moves, index } = historyReplayState;
+  const { moves, analysis, index } = historyReplayState;
   const entry = moves[index];
+  const plyInfo = analysis?.plies?.[index];
+
   if (entry?.fen) {
     historyBoardView.renderFromFen(entry.fen, entry.lastMove || null);
   }
+  if (plyInfo) {
+    if (analysisEvalFillEl) analysisEvalFillEl.style.height = `${plyInfo.whitePct.toFixed(1)}%`;
+    if (analysisEvalScoreEl) analysisEvalScoreEl.textContent = plyInfo.evalText;
+    if (analysisVerdictEl) {
+      const cls = plyInfo.classification;
+      analysisVerdictEl.className = `analysis-verdict ${cls ? cls.cls : ''}`;
+      if (index === 0 || !cls) {
+        analysisVerdictEl.textContent = `Posição inicial • Pontuação: ${plyInfo.evalText}`;
+      } else {
+        const sideLabel = plyInfo.mover === 'w' ? 'Brancas' : 'Pretas';
+        analysisVerdictEl.textContent = `${index}. ${plyInfo.notation} (${sideLabel}) • ${cls.symbol} ${cls.label} • Nota: ${plyInfo.evalText}`;
+      }
+    }
+  }
+
+  renderAnalysisGraph();
+
   if (historyReplayMovesEl) {
     historyReplayMovesEl.innerHTML = '';
     moves.forEach((m, idx) => {
       if (idx === 0) return;
+      const pInfo = analysis?.plies?.[idx];
+      const cls = pInfo?.classification;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `move-pill ${idx === index ? 'active' : ''} ${m.duel ? 'duel-move' : ''}`;
-      btn.textContent = `${m.ply}. ${m.notation}${m.duel ? '⚔' : ''}`;
+      btn.className = `move-pill ${idx === index ? 'active' : ''} ${m.duel ? 'duel-move' : ''} ${cls ? cls.cls : ''}`;
+      const sym = cls ? ` ${cls.symbol}` : '';
+      btn.textContent = `${idx}. ${m.notation}${sym}`;
       btn.addEventListener('click', () => {
+        audio.playUiClick();
         historyReplayState.index = idx;
         renderHistoryReplayFrame();
       });
@@ -303,8 +388,27 @@ function renderHistoryReplayFrame() {
   }
 }
 
+document.getElementById('btn-analyze-match')?.addEventListener('click', () => {
+  audio.playUiClick();
+  openHistoryReplay({
+    opponentName: session.opponentName,
+    localPlayerColor: session.localColor,
+    skins: session.skins,
+    score: {
+      whiteDuelWins: session.stats.whiteDuelWins,
+      blackDuelWins: session.stats.blackDuelWins,
+      totalMoves: chess.movesCount,
+    },
+    moves: session.moveLog,
+  });
+});
+
 document.getElementById('btn-close-history-replay')?.addEventListener('click', () => {
+  audio.playUiClick();
   historyReplayModal?.classList.add('hidden');
+});
+historyReplayModal?.addEventListener('click', (e) => {
+  if (e.target === historyReplayModal) historyReplayModal.classList.add('hidden');
 });
 document.getElementById('btn-hreplay-first')?.addEventListener('click', () => {
   historyReplayState.index = 0;
@@ -994,7 +1098,10 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q', { skipGlide = fa
   }
 
   const sanNotation = check.move?.san || `${from}→${to}`;
-  const res = chess.applySimpleMove(from, to, promotion);
+  const res = chess.applySimpleMove(from, to, promotion, {
+    allowCapture: classic,
+    skipCheckmateDuel: classic,
+  });
   if (!res.ok) return;
 
   const holdForCheckmateDuel = !classic && Boolean(res.possibleCheckmate);
@@ -1620,8 +1727,25 @@ function refreshKeyBadges() {
 
 refreshKeyBadges();
 
-// Keyboard shortcuts on Board & Game Over
+function isAnalysisOpen() {
+  return Boolean(historyReplayModal && !historyReplayModal.classList.contains('hidden'));
+}
+
+// Keyboard shortcuts on Board, Analysis Modal & Game Over
 window.addEventListener('keydown', (e) => {
+  if (isAnalysisOpen()) {
+    if (e.code === 'Escape') {
+      historyReplayModal.classList.add('hidden');
+    } else if (e.code === 'ArrowLeft') {
+      historyReplayState.index = Math.max(0, historyReplayState.index - 1);
+      renderHistoryReplayFrame();
+    } else if (e.code === 'ArrowRight') {
+      historyReplayState.index = Math.min(historyReplayState.moves.length - 1, historyReplayState.index + 1);
+      renderHistoryReplayFrame();
+    }
+    return;
+  }
+
   const phase = fsm.getPhase();
   if (e.code === 'Escape' && lobby.isSettingsOpen()) {
     lobby.closeSettings();
@@ -1643,7 +1767,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// ---- Global Gamepad UI Loop (Chessboard, Roulette/Voting, Game Over) ----
+// ---- Global Gamepad UI Loop (Chessboard, Roulette/Voting, Analysis, Game Over) ----
 let rouletteGpIdx = 0;
 
 gamepad.onConnectionChange((connected) => {
@@ -1666,6 +1790,19 @@ function pollGamepadUi(now) {
 
   const gp = gamepad.poll(now);
   if (!gp.connected) return;
+
+  if (isAnalysisOpen()) {
+    if (gp.justPressed(GP_BTN.B)) {
+      historyReplayModal.classList.add('hidden');
+    } else if (gp.justPressed(GP_BTN.LB) || gp.navX < 0) {
+      historyReplayState.index = Math.max(0, historyReplayState.index - 1);
+      renderHistoryReplayFrame();
+    } else if (gp.justPressed(GP_BTN.RB) || gp.navX > 0) {
+      historyReplayState.index = Math.min(historyReplayState.moves.length - 1, historyReplayState.index + 1);
+      renderHistoryReplayFrame();
+    }
+    return;
+  }
 
   if (phase === PHASES.BOARD) {
     if (gp.justPressed(GP_BTN.START)) {
@@ -1728,7 +1865,9 @@ function pollGamepadUi(now) {
   }
 
   if (phase === PHASES.GAME_OVER) {
-    if (gp.justPressed(GP_BTN.A)) {
+    if (gp.justPressed(GP_BTN.Y)) {
+      document.getElementById('btn-analyze-match')?.click();
+    } else if (gp.justPressed(GP_BTN.A)) {
       document.getElementById('btn-rematch')?.click();
     } else if (gp.justPressed(GP_BTN.B)) {
       document.getElementById('btn-back-lobby')?.click();

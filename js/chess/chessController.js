@@ -131,12 +131,12 @@ export class ChessController {
   }
 
   /**
-   * Applies a non-capture move immediately.
-   * If it delivers checkmate, returns `possibleCheckmate` so the King gets a survival duel!
+   * Applies a move immediately (non-capture in Party mode; any legal move in Classic mode).
+   * In Party mode, checkmate returns `possibleCheckmate` so the King gets a survival duel.
    */
-  applySimpleMove(from, to, promotion = 'q') {
+  applySimpleMove(from, to, promotion = 'q', { allowCapture = false, skipCheckmateDuel = false } = {}) {
     const check = this.inspectMove(from, to, promotion);
-    if (!check.valid || check.isCapture) {
+    if (!check.valid || (check.isCapture && !allowCapture)) {
       return { ok: false, reason: check.isCapture ? 'IS_CAPTURE' : 'INVALID_MOVE' };
     }
     const executed = this.chess.move({ from, to, promotion });
@@ -145,7 +145,9 @@ export class ChessController {
     this.lastMove = { from: executed.from, to: executed.to };
     this.movesCount += 1;
 
-    const possibleCheckmate = this._buildPossibleCheckmateIfMated(executed.to, executed.color, executed.piece);
+    const possibleCheckmate = skipCheckmateDuel
+      ? null
+      : this._buildPossibleCheckmateIfMated(executed.to, executed.color, executed.piece);
     return {
       ok: true,
       fen: this.chess.fen(),

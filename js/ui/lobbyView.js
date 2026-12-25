@@ -564,7 +564,7 @@ export class LobbyView {
         const replayBtn = document.createElement('button');
         replayBtn.type = 'button';
         replayBtn.className = 'btn btn-ghost btn-xs history-replay-btn';
-        replayBtn.textContent = 'Rever';
+        replayBtn.textContent = '📊 Analisar';
         replayBtn.addEventListener('click', () => {
           this._clickSfx();
           this.onReplayHistoryMatch?.(item);
