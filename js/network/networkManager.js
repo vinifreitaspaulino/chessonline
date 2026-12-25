@@ -1,13 +1,32 @@
 /**
  * P2P WebRTC Network Layer powered by Trystero (Nostr strategy).
- * Handles room creation/joining, strict 2-player limit, heartbeat RTT,
- * silent disconnect detection, and ICE LAN/WAN diagnostics.
+ * Handles room creation/joining, deterministic relay list so both peers
+ * always meet on the same relays, strict 2-player limit, heartbeat RTT,
+ * silent disconnect detection, and explicit mobile diagnostics.
  */
 
-import { joinRoom as trysteroJoinRoom } from 'trystero/nostr';
+import { joinRoom as trysteroJoinRoom, getRelaySockets, selfId } from 'trystero/nostr';
 import { CONFIG } from '../config.js';
+import { debugConsole } from '../core/debugConsole.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// Curated public Nostr relays so Host & Guest always connect to the exact same set
+const RELIABLE_NOSTR_RELAYS = [
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://relay.snort.social',
+  'wss://nostr.mom',
+  'wss://relay.nostr.band',
+];
+
+const WS_STATE_NAMES = {
+  0: 'CONNECTING',
+  1: 'OPEN',
+  2: 'CLOSING',
+  3: 'CLOSED',
+};
 
 export function generateRoomCode(length = 4) {
   let code = '';
@@ -41,6 +60,9 @@ export class NetworkManager {
     this.heartbeatTimer = null;
     this.lastPongAt = 0;
     this.joinTimeoutTimer = null;
+    this.diagTimer = null;
+    this._lastRelaySnapshot = '';
+    this._watchedPcs = new WeakSet();
   }
 
   on(event, handler) {
@@ -85,6 +107,7 @@ export class NetworkManager {
     this.connected = false;
     this.pingMs = null;
     this.iceType = '--';
+    this._lastRelaySnapshot = '';
 
     const roomNamespace = `room_${code}`;
     const rtcConfig = {
@@ -95,7 +118,26 @@ export class NetworkManager {
       ],
     };
 
-    this.room = trysteroJoinRoom({ appId: CONFIG.APP_ID, rtcConfig }, roomNamespace);
+    debugConsole.log(
+      'P2P',
+      `Iniciando sala "${code}" como ${role.toUpperCase()} | selfId=${String(selfId).slice(0, 8)}`,
+      'info'
+    );
+    debugConsole.log(
+      'P2P',
+      `Conectando a ${RELIABLE_NOSTR_RELAYS.length} relays Nostr compartilhados...`,
+      'info'
+    );
+
+    this.room = trysteroJoinRoom(
+      {
+        appId: CONFIG.APP_ID,
+        rtcConfig,
+        relayUrls: RELIABLE_NOSTR_RELAYS,
+        relayRedundancy: RELIABLE_NOSTR_RELAYS.length,
+      },
+      roomNamespace
+    );
 
     // Setup 6 named channels per Section 8 contract (wire IDs <= 12 bytes for Trystero)
     const channelWireMap = {
@@ -111,12 +153,11 @@ export class NetworkManager {
       const [send, receive] = this.room.makeAction(wireId);
       this.senders[ch] = send;
       receive((data, fromPeerId) => {
-        // Strict 2-player guard: ignore any messages from a 3rd peer
         if (this.peerId && fromPeerId !== this.peerId) {
           return;
         }
         if (!data || typeof data !== 'object') {
-          console.warn(`[Network] Malformed payload on ${ch}`);
+          debugConsole.log('P2P', `Payload inválido em ${ch}`, 'warn');
           return;
         }
         if (ch === 'match_control') {
@@ -127,8 +168,10 @@ export class NetworkManager {
     }
 
     this.room.onPeerJoin((incomingPeerId) => {
-      // Room already full -> reject 3rd peer
+      debugConsole.log('P2P', `Peer entrou: ${String(incomingPeerId).slice(0, 10)}`, 'ok');
+
       if (this.peerId && this.peerId !== incomingPeerId) {
+        debugConsole.log('P2P', 'Sala já cheia (2/2). Recusando 3º peer.', 'warn');
         try {
           this.senders.match_control({ type: 'ROOM_FULL' }, incomingPeerId);
         } catch {
@@ -154,19 +197,119 @@ export class NetworkManager {
     });
 
     this.room.onPeerLeave((leavingPeerId) => {
+      debugConsole.log('P2P', `Peer saiu: ${String(leavingPeerId).slice(0, 10)}`, 'warn');
       if (leavingPeerId !== this.peerId) return;
       this._handleDisconnect('O oponente saiu da sala.');
     });
 
-    // Connection timeout warning for guest or waiting host
+    // Live diagnostics for relays & RTCPeerConnections (crucial for mobile debugging)
+    this._startDiagnostics();
+
     if (role === 'guest') {
       this.joinTimeoutTimer = setTimeout(() => {
         if (!this.connected) {
+          const diag = this._buildTimeoutDiagnosis();
+          debugConsole.log('TIMEOUT', diag, 'error');
           this._emit('join_timeout', {
-            message: 'Tempo esgotado. Verifique o código da sala ou se sua rede bloqueia conexões P2P.',
+            message: `Tempo esgotado. ${diag}`,
           });
         }
       }, CONFIG.JOIN_TIMEOUT_MS);
+    }
+  }
+
+  _startDiagnostics() {
+    clearInterval(this.diagTimer);
+    const pollDiag = () => {
+      if (!this.room) return;
+
+      // 1. Inspect Nostr relay WebSocket states
+      try {
+        const sockets = getRelaySockets?.() || {};
+        const entries = Object.entries(sockets);
+        const openList = [];
+        const closedList = [];
+        const connectingList = [];
+
+        for (const [url, ws] of entries) {
+          const host = url.replace(/^wss?:\/\//, '');
+          const st = ws?.readyState;
+          if (st === 1) openList.push(host);
+          else if (st === 0) connectingList.push(host);
+          else closedList.push(`${host}(${WS_STATE_NAMES[st] || st})`);
+        }
+
+        const snapshot = `O:${openList.length}|C:${connectingList.length}|X:${closedList.length}`;
+        if (snapshot !== this._lastRelaySnapshot) {
+          this._lastRelaySnapshot = snapshot;
+          debugConsole.log(
+            'RELAY',
+            `Abertos: ${openList.length}/${entries.length} [${openList.join(', ') || 'nenhum'}]${closedList.length ? ` | Fechados: ${closedList.join(', ')}` : ''}`,
+            openList.length > 0 ? 'ok' : 'warn'
+          );
+        }
+      } catch (err) {
+        debugConsole.log('RELAY', `Erro ao ler sockets: ${err.message}`, 'warn');
+      }
+
+      // 2. Attach ICE/connection state listeners to any active RTCPeerConnections
+      try {
+        const peers = this.room.getPeers?.() || {};
+        for (const [pid, pc] of Object.entries(peers)) {
+          if (!pc || this._watchedPcs.has(pc)) continue;
+          this._watchedPcs.add(pc);
+          const shortId = String(pid).slice(0, 8);
+          debugConsole.log(
+            'RTC',
+            `RTCPeerConnection criado para ${shortId} (ice=${pc.iceConnectionState}, sig=${pc.signalingState})`,
+            'info'
+          );
+          pc.addEventListener('iceconnectionstatechange', () => {
+            const lvl = pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected'
+              ? 'error'
+              : pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'
+                ? 'ok'
+                : 'info';
+            debugConsole.log('ICE', `Peer ${shortId} iceState -> ${pc.iceConnectionState}`, lvl);
+          });
+          pc.addEventListener('connectionstatechange', () => {
+            const lvl = pc.connectionState === 'failed' ? 'error' : pc.connectionState === 'connected' ? 'ok' : 'info';
+            debugConsole.log('RTC', `Peer ${shortId} connState -> ${pc.connectionState}`, lvl);
+          });
+          pc.addEventListener('icegatheringstatechange', () => {
+            debugConsole.log('ICE', `Peer ${shortId} gathering -> ${pc.iceGatheringState}`, 'info');
+          });
+          pc.addEventListener('icecandidateerror', (ev) => {
+            debugConsole.log('ICE_ERR', `Erro STUN/ICE ${ev.errorCode || ''}: ${ev.errorText || ev.url || ''}`, 'warn');
+          });
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    pollDiag();
+    this.diagTimer = setInterval(pollDiag, 2000);
+  }
+
+  _buildTimeoutDiagnosis() {
+    try {
+      const sockets = getRelaySockets?.() || {};
+      const all = Object.values(sockets);
+      const openCount = all.filter((ws) => ws?.readyState === 1).length;
+      const peers = this.room?.getPeers?.() || {};
+      const peerEntries = Object.entries(peers);
+
+      if (openCount === 0) {
+        return 'Nenhum relay WebSocket abriu (0 relays). Sua rede/operadora pode estar bloqueando WebSockets ou os relays estão inacessíveis.';
+      }
+      if (peerEntries.length === 0) {
+        return `${openCount} relay(s) aberto(s), mas nenhum oponente foi encontrado na sala "${this.roomCode}". Verifique se o outro celular está aberto na mesma sala.`;
+      }
+      const states = peerEntries.map(([, pc]) => pc.iceConnectionState).join(', ');
+      return `Oponente encontrado nos relays, mas WebRTC ICE travou em [${states}]. Rede 4G/CGNAT restrito pode bloquear P2P direto sem servidor TURN.`;
+    } catch {
+      return 'Verifique o código da sala ou se sua rede bloqueia conexões P2P.';
     }
   }
 
@@ -215,12 +358,16 @@ export class NetworkManager {
       });
       if (selectedPair) {
         const local = candidates.get(selectedPair.localCandidateId);
+        const prev = this.iceType;
         if (local?.candidateType === 'host') {
           this.iceType = 'LAN (host)';
         } else if (local?.candidateType === 'srflx' || local?.candidateType === 'prflx') {
           this.iceType = 'WAN (STUN)';
         } else if (local?.candidateType === 'relay') {
           this.iceType = 'WAN (TURN)';
+        }
+        if (this.iceType !== prev && this.iceType !== '--') {
+          debugConsole.log('ICE', `Rota selecionada: ${this.iceType}`, 'ok');
         }
       }
     } catch {
@@ -236,6 +383,7 @@ export class NetworkManager {
     clearInterval(this.heartbeatTimer);
     clearTimeout(this.joinTimeoutTimer);
     if (wasConnected) {
+      debugConsole.log('P2P', `Desconectado: ${reason}`, 'error');
       this._emit('peer_disconnected', { reason });
     }
   }
@@ -246,7 +394,7 @@ export class NetworkManager {
       this.senders[channel](payload, this.peerId);
       return true;
     } catch (err) {
-      console.warn(`[Network] Failed to send on ${channel}:`, err);
+      debugConsole.log('P2P', `Falha ao enviar em ${channel}: ${err.message}`, 'warn');
       return false;
     }
   }
@@ -254,8 +402,10 @@ export class NetworkManager {
   leaveRoom() {
     clearInterval(this.heartbeatTimer);
     clearTimeout(this.joinTimeoutTimer);
+    clearInterval(this.diagTimer);
     this.heartbeatTimer = null;
     this.joinTimeoutTimer = null;
+    this.diagTimer = null;
     if (this.room) {
       try {
         this.room.leave();

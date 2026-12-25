@@ -5,6 +5,7 @@
  */
 
 import { CONFIG, PHASES } from './config.js';
+import { debugConsole } from './core/debugConsole.js';
 import { StateManager } from './core/stateManager.js';
 import { storage } from './core/storage.js';
 import { AudioManager } from './core/audio.js';
@@ -18,6 +19,9 @@ import { DragRaceMinigame } from './arena/minigames/dragRace.js';
 import { LobbyView } from './ui/lobbyView.js';
 import { RouletteView } from './ui/rouletteView.js';
 import { HudView } from './ui/hudView.js';
+
+// Initialize explicit on-screen mobile console as early as possible
+debugConsole.init();
 
 // ---- Capability check ----
 function checkCapabilities() {

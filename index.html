@@ -49,6 +49,7 @@
             <span id="sound-toggle-label">Som: ON</span>
           </button>
           <button id="btn-settings-toggle" class="btn btn-ghost btn-sm" type="button">Ajustes</button>
+          <button id="btn-console-lobby" class="btn btn-ghost btn-sm" type="button">Console</button>
         </div>
       </header>
 
@@ -117,6 +118,12 @@
             <p id="waiting-status-text" class="waiting-status">
               Aguardando oponente conectar via WebRTC...
             </p>
+            <div class="inline-console" aria-label="Log de conexão P2P">
+              <div class="inline-console-head">
+                <span>CONSOLE P2P (AO VIVO)</span>
+              </div>
+              <div id="lobby-console-lines" class="console-lines console-lines-inline"></div>
+            </div>
           </div>
 
           <p class="p2p-notice">
@@ -342,6 +349,23 @@
     <div>FPS: <span id="dbg-fps">--</span> | Ping: <span id="dbg-ping">--</span>ms</div>
     <div>ICE: <span id="dbg-ice">--</span> | Geo: <span id="dbg-geo">0</span></div>
   </aside>
+
+  <!-- Floating Mobile Console Button & Drawer -->
+  <button id="btn-console-fab" class="console-fab" type="button" aria-label="Abrir console de diagnóstico">
+    LOG <span id="console-error-badge" class="console-badge hidden">0</span>
+  </button>
+
+  <section id="mobile-console-drawer" class="console-drawer hidden" aria-label="Console de Diagnóstico">
+    <div class="console-drawer-head">
+      <strong>CONSOLE DE DIAGNÓSTICO</strong>
+      <div class="console-drawer-actions">
+        <button id="btn-console-copy" class="console-btn" type="button">Copiar</button>
+        <button id="btn-console-clear" class="console-btn" type="button">Limpar</button>
+        <button id="btn-console-close" class="console-btn console-btn-close" type="button">✕</button>
+      </div>
+    </div>
+    <div id="mobile-console-lines" class="console-lines console-lines-drawer"></div>
+  </section>
 
   <script type="module" src="./js/main.js"></script>
 </body>
