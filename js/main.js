@@ -27,9 +27,9 @@ import { AudioManager } from './core/audio.js';
 import { InputController } from './core/inputController.js';
 import { gamepad, GP_BTN } from './core/gamepad.js';
 import { NetworkManager } from './network/networkManager.js';
-import { ChessController } from './chess/chessController.js';
-import { BoardView } from './chess/boardView.js';
-import { analyzeMatchMoves } from './chess/matchAnalyzer.js';
+import { ChessController } from './chess/chessController.js?v=20261225c';
+import { BoardView } from './chess/boardView.js?v=20261225c';
+import { analyzeMatchMoves } from './chess/matchAnalyzer.js?v=20261225c';
 import { ArenaEngine } from './arena/arenaEngine.js';
 import { FpsHitscanMinigame } from './arena/minigames/fpsHitscan.js';
 import { DragRaceMinigame } from './arena/minigames/dragRace.js';
@@ -37,10 +37,10 @@ import { ArcheryMinigame } from './arena/minigames/archery.js';
 import { KartRaceMinigame } from './arena/minigames/kartRace.js';
 import { TicTacToeMinigame } from './arena/minigames/ticTacToe.js';
 import { RpsDuelMinigame } from './arena/minigames/rpsDuel.js';
-import { LobbyView } from './ui/lobbyView.js';
+import { LobbyView } from './ui/lobbyView.js?v=20261225c';
 import { ShopView } from './ui/shopView.js';
 import { RouletteView } from './ui/rouletteView.js';
-import { HudView } from './ui/hudView.js';
+import { HudView } from './ui/hudView.js?v=20261225c';
 
 // Initialize explicit on-screen mobile console as early as possible
 debugConsole.init();
@@ -830,6 +830,7 @@ function renderBoardChrome() {
   if (localNameEl) localNameEl.textContent = `${localPrefs.nickname} (${isWhite ? 'Brancas' : 'Pretas'})`;
   if (opponentNameEl) opponentNameEl.textContent = `${session.opponentName} (${isWhite ? 'Pretas' : 'Brancas'})`;
 
+  boardEl?.classList.toggle('classic-mode', classic);
   if (boardModeBadgeEl) {
     boardModeBadgeEl.textContent = classic ? 'CLÁSSICO' : 'FESTA';
     boardModeBadgeEl.classList.toggle('classic', classic);
@@ -1102,7 +1103,11 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q', { skipGlide = fa
     allowCapture: classic,
     skipCheckmateDuel: classic,
   });
-  if (!res.ok) return;
+  if (!res.ok) {
+    debugConsole.log('CHESS', `Lance recusado (${from}->${to}): ${res.reason} | classic=${classic}`, 'warn');
+    renderBoardChrome();
+    return;
+  }
 
   const holdForCheckmateDuel = !classic && Boolean(res.possibleCheckmate);
 

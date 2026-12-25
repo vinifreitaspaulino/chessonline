@@ -319,6 +319,15 @@
   pointer-events: none;
 }
 
+.chess-board.classic-mode .sq.legal-capture {
+  box-shadow: inset 0 0 0 4px rgba(23, 26, 33, 0.35);
+  background: rgba(23, 26, 33, 0.08) !important;
+}
+
+.chess-board.classic-mode .sq.legal-capture::before {
+  content: none;
+}
+
 .sq-coord-file,
 .sq-coord-rank {
   position: absolute;
