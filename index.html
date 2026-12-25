@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Chess FPS P2P (Arena Branca) — Xadrez multiplayer peer-to-peer onde cada captura se transforma em um duelo 3D relâmpago." />
+  <title>CHESS // ARENA BRANCA — Chess FPS P2P</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230e1014'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23ffffff'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/base.css" />
+  <link rel="stylesheet" href="./css/lobby.css" />
+  <link rel="stylesheet" href="./css/board.css" />
+  <link rel="stylesheet" href="./css/hud.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.170.0",
+        "chess.js": "https://esm.sh/chess.js@1.0.0",
+        "trystero/nostr": "https://esm.sh/trystero@0.20.1/nostr"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Fallback / System Alert Banner -->
+  <div id="system-banner" class="system-banner hidden" role="alert">
+    <span id="system-banner-text"></span>
+    <button id="system-banner-close" class="btn-icon" aria-label="Fechar aviso">✕</button>
+  </div>
+
+  <!-- ===================== SCREEN 1: LOBBY ===================== -->
+  <main id="screen-lobby" class="screen active" aria-label="Lobby">
+    <div class="lobby-shell">
+      <header class="lobby-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">♞</span>
+          <div>
+            <h1>CHESS <span class="accent">//</span> ARENA BRANCA</h1>
+            <p class="brand-sub">Xadrez P2P onde cada captura é decidida em duelo 3D</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-sound-toggle" class="btn btn-ghost btn-sm" type="button" title="Alternar áudio">
+            <span id="sound-toggle-label">Som: ON</span>
+          </button>
+          <button id="btn-settings-toggle" class="btn btn-ghost btn-sm" type="button">Ajustes</button>
+        </div>
+      </header>
+
+      <!-- Settings Drawer -->
+      <section id="settings-panel" class="panel settings-panel hidden" aria-label="Preferências">
+        <div class="panel-row settings-grid">
+          <label class="field">
+            <span>Apelido</span>
+            <input id="input-nickname" type="text" maxlength="18" placeholder="Jogador" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Sensibilidade Mouse (<strong id="val-mouse-sens">1.0</strong>)</span>
+            <input id="input-mouse-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+          </label>
+          <label class="field">
+            <span>Sensibilidade Touch (<strong id="val-touch-sens">1.2</strong>)</span>
+            <input id="input-touch-sens" type="range" min="0.4" max="2.8" step="0.1" value="1.2" />
+          </label>
+          <label class="field">
+            <span>Volume (<strong id="val-volume">70%</strong>)</span>
+            <input id="input-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+          </label>
+        </div>
+      </section>
+
+      <div class="lobby-grid">
+        <!-- Create / Join Room -->
+        <section class="panel lobby-card" aria-label="Conexão P2P">
+          <div class="card-head">
+            <h2>Sala Multiplayer P2P</h2>
+            <span id="lobby-conn-badge" class="status-pill status-idle">Pronto</span>
+          </div>
+
+          <div id="lobby-actions-initial" class="lobby-stack">
+            <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+              Criar Sala (Jogar de Brancas)
+            </button>
+
+            <div class="divider"><span>ou entrar em sala</span></div>
+
+            <form id="form-join-room" class="join-form" novalidate>
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="4"
+                placeholder="CÓDIGO (EX: A7K9)"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-label="Código da sala"
+              />
+              <button id="btn-join-room" class="btn btn-dark" type="submit">Entrar</button>
+            </form>
+          </div>
+
+          <!-- Waiting Room View -->
+          <div id="lobby-waiting" class="lobby-waiting hidden">
+            <div class="room-code-box">
+              <span class="room-code-label">CÓDIGO DA SALA</span>
+              <div id="display-room-code" class="room-code-value">----</div>
+            </div>
+            <div class="waiting-actions">
+              <button id="btn-copy-link" class="btn btn-primary" type="button">Copiar Link</button>
+              <button id="btn-cancel-room" class="btn btn-ghost" type="button">Cancelar</button>
+            </div>
+            <p id="waiting-status-text" class="waiting-status">
+              Aguardando oponente conectar via WebRTC...
+            </p>
+          </div>
+
+          <p class="p2p-notice">
+            Conexão direta P2P (WebRTC — LAN automática no mesmo Wi-Fi). Jogue preferencialmente com amigos.
+          </p>
+        </section>
+
+        <!-- Match History -->
+        <section class="panel lobby-card" aria-label="Histórico de Partidas">
+          <div class="card-head">
+            <h2>Histórico Recente</h2>
+            <button id="btn-clear-history" class="btn btn-ghost btn-xs" type="button">Limpar</button>
+          </div>
+          <div id="history-list" class="history-list">
+            <p class="empty-state">Nenhuma partida jogada ainda.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================== SCREEN 2: CHESS BOARD ===================== -->
+  <section id="screen-board" class="screen" aria-label="Tabuleiro de Xadrez">
+    <header class="board-topbar">
+      <div class="topbar-left">
+        <span class="room-tag">SALA <strong id="board-room-code">----</strong></span>
+        <span id="board-conn-status" class="status-pill status-connected">Conectado</span>
+        <span id="board-ping" class="ping-tag">-- ms</span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-board-sound" class="btn btn-ghost btn-xs" type="button">Som</button>
+        <button id="btn-resign" class="btn btn-danger-outline btn-xs" type="button">Desistir</button>
+      </div>
+    </header>
+
+    <div class="board-layout">
+      <div class="player-bar" id="opponent-bar">
+        <div class="player-id">
+          <span class="piece-dot" id="opponent-color-dot"></span>
+          <span id="opponent-name" class="player-name">Oponente</span>
+        </div>
+        <span id="opponent-duels" class="duel-score">0 duelos</span>
+      </div>
+
+      <div class="board-stage">
+        <div id="chess-board" class="chess-board" role="grid" aria-label="Tabuleiro 8 por 8"></div>
+      </div>
+
+      <div class="player-bar" id="local-bar">
+        <div class="player-id">
+          <span class="piece-dot" id="local-color-dot"></span>
+          <span id="local-name" class="player-name">Você</span>
+        </div>
+        <span id="local-duels" class="duel-score">0 duelos</span>
+      </div>
+
+      <footer class="board-status-bar">
+        <div id="turn-indicator" class="turn-indicator">Turno das Brancas</div>
+        <div id="board-hint" class="board-hint">Casas em vermelho disparam duelo 3D</div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ===================== SCREEN 3: ROULETTE ===================== -->
+  <section id="screen-roulette" class="screen overlay-screen" aria-label="Sorteio de Minigame">
+    <div class="roulette-card">
+      <span class="roulette-kicker">CAPTURA INTERCEPTADA</span>
+      <h2 id="roulette-matchup">DUELO 3D</h2>
+
+      <div id="roulette-slots" class="roulette-slots">
+        <div class="roulette-slot" data-minigame="fps_hitscan">
+          <span class="slot-tag">01</span>
+          <strong>TIRO NORMAL</strong>
+          <small>Arena FPS Hitscan • 100 HP</small>
+        </div>
+        <div class="roulette-slot" data-minigame="drag_race">
+          <span class="slot-tag">02</span>
+          <strong>ARRANCADA</strong>
+          <small>Drag Race 250m • Câmbio + Nitro</small>
+        </div>
+      </div>
+
+      <div id="roulette-controls-tip" class="roulette-controls-tip">
+        Sorteando arena...
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SCREEN 4: 3D DUEL ARENA ===================== -->
+  <section id="screen-duel" class="screen duel-screen" aria-label="Arena de Duelo 3D">
+    <div id="arena-container" class="arena-container"></div>
+
+    <!-- Shared Top Duel HUD -->
+    <div class="duel-hud-top">
+      <div class="hud-meter hud-meter-left">
+        <span id="hud-local-label" class="hud-label">VOCÊ</span>
+        <div class="bar-track"><div id="hud-local-bar" class="bar-fill bar-local" style="width: 100%"></div></div>
+        <span id="hud-local-val" class="hud-val">100</span>
+      </div>
+
+      <div class="hud-center-timer">
+        <span id="hud-minigame-name" class="hud-mode">DUELO</span>
+        <strong id="hud-timer">30.0</strong>
+      </div>
+
+      <div class="hud-meter hud-meter-right">
+        <span id="hud-remote-label" class="hud-label">OPONENTE</span>
+        <div class="bar-track"><div id="hud-remote-bar" class="bar-fill bar-remote" style="width: 100%"></div></div>
+        <span id="hud-remote-val" class="hud-val">100</span>
+      </div>
+    </div>
+
+    <!-- Countdown / Duel Banner -->
+    <div id="hud-countdown" class="hud-countdown hidden">3</div>
+    <div id="hud-banner" class="hud-banner hidden"></div>
+
+    <!-- FPS Crosshair & Hitmarker -->
+    <div id="hud-fps" class="hud-fps hidden">
+      <div class="crosshair" aria-hidden="true">
+        <span class="ch-h"></span>
+        <span class="ch-v"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker" aria-hidden="true"></div>
+      <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
+    </div>
+
+    <!-- Drag Race HUD -->
+    <div id="hud-drag" class="hud-drag hidden">
+      <div class="drag-cluster">
+        <div class="drag-readout">
+          <span class="drag-gear-label">MARCHA</span>
+          <strong id="drag-gear">1</strong>
+        </div>
+        <div class="drag-rpm-wrap">
+          <div class="drag-rpm-header">
+            <span>RPM</span>
+            <span id="drag-speed">0 km/h</span>
+          </div>
+          <div class="drag-rpm-track">
+            <div class="drag-rpm-sweetspot"></div>
+            <div id="drag-rpm-fill" class="drag-rpm-fill" style="width: 0%"></div>
+          </div>
+          <div id="drag-shift-feedback" class="drag-shift-feedback">ESPAÇO: TROCAR MARCHA • SHIFT: NITRO • A/D: DESVIAR</div>
+        </div>
+        <div class="drag-nitro-badge" id="drag-nitro-badge">NITRO PRONTO</div>
+      </div>
+    </div>
+
+    <!-- Pointer Lock Resume Overlay (PC FPS) -->
+    <div id="pointer-lock-overlay" class="pointer-lock-overlay hidden">
+      <div class="pointer-lock-card">
+        <strong>MIRA PAUSADA</strong>
+        <p>Clique na arena para retomar o controle da câmera</p>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <!-- Left: Virtual Joystick (FPS) or Steer Buttons (Drag) -->
+      <div id="touch-left-zone" class="touch-left-zone">
+        <div id="touch-joystick-base" class="joystick-base hidden">
+          <div id="touch-joystick-knob" class="joystick-knob"></div>
+        </div>
+        <div id="touch-steer-pad" class="touch-steer-pad hidden">
+          <button id="btn-touch-left" class="touch-btn touch-btn-steer" type="button" aria-label="Esquerda">◀</button>
+          <button id="btn-touch-right" class="touch-btn touch-btn-steer" type="button" aria-label="Direita">▶</button>
+        </div>
+      </div>
+
+      <!-- Right: Look area (FPS) + Action Buttons -->
+      <div id="touch-right-zone" class="touch-right-zone"></div>
+
+      <div class="touch-action-buttons">
+        <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button">NITRO</button>
+        <button id="btn-touch-primary" class="touch-btn touch-btn-primary" type="button">ATIRAR</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SCREEN 5: GAME OVER ===================== -->
+  <section id="screen-gameover" class="screen overlay-screen" aria-label="Fim de Partida">
+    <div class="gameover-card">
+      <span class="roulette-kicker">FIM DE PARTIDA</span>
+      <h2 id="gameover-title">VITÓRIA</h2>
+      <p id="gameover-reason" class="gameover-reason">Xeque-mate</p>
+
+      <div class="gameover-stats">
+        <div class="stat-box">
+          <span>DURAÇÃO</span>
+          <strong id="stat-duration">00:00</strong>
+        </div>
+        <div class="stat-box">
+          <span>LANCES</span>
+          <strong id="stat-moves">0</strong>
+        </div>
+        <div class="stat-box">
+          <span>DUELOS (B × P)</span>
+          <strong id="stat-duels">0 × 0</strong>
+        </div>
+      </div>
+
+      <p id="rematch-status" class="rematch-status hidden"></p>
+
+      <div class="gameover-actions">
+        <button id="btn-rematch" class="btn btn-primary" type="button">Revanche</button>
+        <button id="btn-back-lobby" class="btn btn-ghost" type="button">Voltar ao Lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Disconnect Modal -->
+  <div id="disconnect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="disconnect-title">
+    <div class="modal-card">
+      <h3 id="disconnect-title">Oponente desconectado</h3>
+      <p id="disconnect-message">A conexão P2P foi encerrada.</p>
+      <button id="btn-disconnect-lobby" class="btn btn-primary" type="button">Voltar ao Lobby</button>
+    </div>
+  </div>
+
+  <!-- Debug Panel (F3 or ?debug=1) -->
+  <aside id="debug-panel" class="debug-panel hidden" aria-label="Diagnóstico">
+    <div><strong>DEBUG</strong> <span id="dbg-phase">LOBBY</span></div>
+    <div>FPS: <span id="dbg-fps">--</span> | Ping: <span id="dbg-ping">--</span>ms</div>
+    <div>ICE: <span id="dbg-ice">--</span> | Geo: <span id="dbg-geo">0</span></div>
+  </aside>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+/* ==========================================================================
+   2D Minimalist Chess Board Styles
+   ========================================================================== */
+
+#screen-board.active {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.board-topbar {
+  height: 52px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.room-tag {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.room-tag strong {
+  color: var(--ink);
+  letter-spacing: 0.08em;
+}
+
+.ping-tag {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.board-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 14px 16px;
+}
+
+.player-bar {
+  width: 100%;
+  max-width: min(88vw, 540px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.player-bar.active-turn {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.player-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.piece-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+
+.piece-dot.white {
+  background: #ffffff;
+}
+
+.piece-dot.black {
+  background: var(--ink);
+}
+
+.player-name {
+  font-weight: 600;
+  font-size: 0.94rem;
+}
+
+.duel-score {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.board-stage {
+  width: min(88vw, 540px, calc(100dvh - 210px));
+  height: min(88vw, 540px, calc(100dvh - 210px));
+  flex-shrink: 0;
+}
+
+.chess-board {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+  background: var(--surface);
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.sq {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  border: none;
+  transition: background-color 0.1s ease;
+}
+
+.sq-light {
+  background: #ffffff;
+}
+
+.sq-dark {
+  background: #e3e6ec;
+}
+
+.sq.last-move.sq-light {
+  background: #edf2ff;
+}
+
+.sq.last-move.sq-dark {
+  background: #d5dfef;
+}
+
+.sq.selected {
+  background: #171a21 !important;
+}
+
+.sq.in-check {
+  background: rgba(230, 57, 70, 0.28) !important;
+}
+
+/* Legal empty square indicator */
+.sq.legal-move::after {
+  content: '';
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(14, 16, 20, 0.25);
+  pointer-events: none;
+}
+
+/* Legal capture square indicator (Triggers 3D Duel!) */
+.sq.legal-capture {
+  box-shadow: inset 0 0 0 3px var(--accent);
+  background: rgba(230, 57, 70, 0.14) !important;
+}
+
+.sq.legal-capture::before {
+  content: '⚔';
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 0.65rem;
+  color: var(--accent);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Coordinate labels */
+.sq-coord-file,
+.sq-coord-rank {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  pointer-events: none;
+  opacity: 0.75;
+}
+
+.sq-coord-rank {
+  top: 2px;
+  left: 3px;
+}
+
+.sq-coord-file {
+  bottom: 2px;
+  right: 3px;
+}
+
+.sq.selected .sq-coord-file,
+.sq.selected .sq-coord-rank {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Chess Pieces (SVG) */
+.piece-svg {
+  width: 78%;
+  height: 78%;
+  pointer-events: none;
+  transition: transform 0.12s ease;
+}
+
+.sq:hover .piece-svg {
+  transform: scale(1.05);
+}
+
+.sq.selected .piece-svg {
+  transform: scale(1.08);
+}
+
+.board-status-bar {
+  width: 100%;
+  max-width: min(88vw, 540px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.turn-indicator {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.turn-indicator.your-turn {
+  color: var(--accent);
+}
+
+.board-hint {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}

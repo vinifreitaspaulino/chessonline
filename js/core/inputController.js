@@ -1,0 +1,407 @@
+/**
+ * Unified PC (WASD + Mouse Pointer Lock) & Mobile (Multi-touch Joystick + Look + Action Buttons)
+ * input controller. Exposes a single normalized state object for all minigames.
+ */
+
+export class InputController {
+  constructor({ canvasProvider, getPreferences }) {
+    this.canvasProvider = canvasProvider;
+    this.getPreferences = getPreferences;
+
+    this.isTouchDevice =
+      window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    this.active = false;
+    this.mode = 'fps_hitscan'; // 'fps_hitscan' | 'drag_race'
+    this.pointerLocked = false;
+
+    this.keys = new Set();
+    this.mouseDown = false;
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+
+    // Edge-triggered actions
+    this._primaryQueued = false;
+    this._secondaryQueued = false;
+    this._touchPrimaryHeld = false;
+    this._touchSecondaryHeld = false;
+    this._touchSteerLeft = false;
+    this._touchSteerRight = false;
+
+    // Multi-touch tracking
+    this._joyTouchId = null;
+    this._joyOriginX = 0;
+    this._joyOriginY = 0;
+    this._joyMoveX = 0;
+    this._joyMoveZ = 0;
+
+    this._lookTouchId = null;
+    this._lookLastX = 0;
+    this._lookLastY = 0;
+
+    // DOM elements
+    this.touchRoot = document.getElementById('touch-controls');
+    this.touchLeftZone = document.getElementById('touch-left-zone');
+    this.touchRightZone = document.getElementById('touch-right-zone');
+    this.joyBase = document.getElementById('touch-joystick-base');
+    this.joyKnob = document.getElementById('touch-joystick-knob');
+    this.steerPad = document.getElementById('touch-steer-pad');
+    this.btnTouchLeft = document.getElementById('btn-touch-left');
+    this.btnTouchRight = document.getElementById('btn-touch-right');
+    this.btnTouchPrimary = document.getElementById('btn-touch-primary');
+    this.btnTouchSecondary = document.getElementById('btn-touch-secondary');
+    this.pointerOverlay = document.getElementById('pointer-lock-overlay');
+
+    this._bindGlobalEvents();
+    this._bindTouchEvents();
+  }
+
+  _bindGlobalEvents() {
+    window.addEventListener('keydown', (e) => {
+      if (!this.active) return;
+      const code = e.code;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+        e.preventDefault();
+      }
+      if (!this.keys.has(code)) {
+        if (code === 'Space') this._primaryQueued = true;
+        if (code === 'ShiftLeft' || code === 'ShiftRight') this._secondaryQueued = true;
+      }
+      this.keys.add(code);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.resetInputs();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!this.active || !this.pointerLocked || this.mode !== 'fps_hitscan') return;
+      const sens = this.getPreferences().mouseSensitivity ?? 1.0;
+      // Clamp sudden spikes on pointer lock acquisition
+      const mx = Math.max(-180, Math.min(180, e.movementX || 0));
+      const my = Math.max(-180, Math.min(180, e.movementY || 0));
+      this.lookDeltaX += mx * 0.0022 * sens;
+      this.lookDeltaY += my * 0.0022 * sens;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (!this.active || this.isTouchDevice) return;
+      if (e.button === 0 && this.mode === 'fps_hitscan') {
+        if (!this.pointerLocked) {
+          this.requestPointerLock();
+        } else {
+          this.mouseDown = true;
+          this._primaryQueued = true;
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const canvas = this.canvasProvider?.();
+      this.pointerLocked = Boolean(canvas && document.pointerLockElement === canvas);
+      this._updatePointerOverlay();
+    });
+
+    this.pointerOverlay?.addEventListener('click', () => {
+      if (this.active && this.mode === 'fps_hitscan' && !this.isTouchDevice) {
+        this.requestPointerLock();
+      }
+    });
+  }
+
+  _bindTouchEvents() {
+    // Left zone: floating virtual joystick (FPS mode)
+    this.touchLeftZone?.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.active || this.mode !== 'fps_hitscan') return;
+        for (const t of e.changedTouches) {
+          if (this._joyTouchId === null) {
+            this._joyTouchId = t.identifier;
+            this._joyOriginX = t.clientX;
+            this._joyOriginY = t.clientY;
+            this._joyMoveX = 0;
+            this._joyMoveZ = 0;
+            if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    this.touchLeftZone?.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.active || this.mode !== 'fps_hitscan' || this._joyTouchId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this._joyTouchId) {
+            const maxR = 44;
+            const dx = t.clientX - this._joyOriginX;
+            const dy = t.clientY - this._joyOriginY;
+            const dist = Math.hypot(dx, dy);
+            const clamped = Math.min(dist, maxR);
+            const angle = Math.atan2(dy, dx);
+            const kx = Math.cos(angle) * clamped;
+            const ky = Math.sin(angle) * clamped;
+            this._joyMoveX = kx / maxR;
+            this._joyMoveZ = ky / maxR;
+            if (this.joyKnob) {
+              this.joyKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+            }
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    const endJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._joyTouchId) {
+          this._joyTouchId = null;
+          this._joyMoveX = 0;
+          this._joyMoveZ = 0;
+          if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+        }
+      }
+    };
+    this.touchLeftZone?.addEventListener('touchend', endJoy, { passive: true });
+    this.touchLeftZone?.addEventListener('touchcancel', endJoy, { passive: true });
+
+    // Right zone: touch drag camera look (FPS mode)
+    this.touchRightZone?.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.active || this.mode !== 'fps_hitscan') return;
+        for (const t of e.changedTouches) {
+          if (this._lookTouchId === null) {
+            this._lookTouchId = t.identifier;
+            this._lookLastX = t.clientX;
+            this._lookLastY = t.clientY;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    this.touchRightZone?.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.active || this.mode !== 'fps_hitscan' || this._lookTouchId === null) return;
+        const sens = this.getPreferences().touchSensitivity ?? 1.2;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this._lookTouchId) {
+            const dx = t.clientX - this._lookLastX;
+            const dy = t.clientY - this._lookLastY;
+            this._lookLastX = t.clientX;
+            this._lookLastY = t.clientY;
+            this.lookDeltaX += dx * 0.0055 * sens;
+            this.lookDeltaY += dy * 0.0045 * sens;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    const endLook = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._lookTouchId) {
+          this._lookTouchId = null;
+        }
+      }
+    };
+    this.touchRightZone?.addEventListener('touchend', endLook, { passive: true });
+    this.touchRightZone?.addEventListener('touchcancel', endLook, { passive: true });
+
+    // Primary touch button (ATIRAR / MARCHA)
+    const bindHoldBtn = (el, onDown, onUp) => {
+      if (!el) return;
+      el.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          onDown();
+        },
+        { passive: false }
+      );
+      el.addEventListener(
+        'touchend',
+        (e) => {
+          e.preventDefault();
+          onUp();
+        },
+        { passive: false }
+      );
+      el.addEventListener('touchcancel', onUp, { passive: true });
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        onDown();
+      });
+      el.addEventListener('mouseup', onUp);
+      el.addEventListener('mouseleave', onUp);
+    };
+
+    bindHoldBtn(
+      this.btnTouchPrimary,
+      () => {
+        this._touchPrimaryHeld = true;
+        this._primaryQueued = true;
+      },
+      () => {
+        this._touchPrimaryHeld = false;
+      }
+    );
+
+    bindHoldBtn(
+      this.btnTouchSecondary,
+      () => {
+        this._touchSecondaryHeld = true;
+        this._secondaryQueued = true;
+      },
+      () => {
+        this._touchSecondaryHeld = false;
+      }
+    );
+
+    bindHoldBtn(
+      this.btnTouchLeft,
+      () => {
+        this._touchSteerLeft = true;
+      },
+      () => {
+        this._touchSteerLeft = false;
+      }
+    );
+
+    bindHoldBtn(
+      this.btnTouchRight,
+      () => {
+        this._touchSteerRight = true;
+      },
+      () => {
+        this._touchSteerRight = false;
+      }
+    );
+  }
+
+  activate(mode) {
+    this.mode = mode;
+    this.active = true;
+    this.resetInputs();
+
+    if (this.isTouchDevice) {
+      this.touchRoot?.classList.remove('hidden');
+      const isFps = mode === 'fps_hitscan';
+      this.joyBase?.classList.toggle('hidden', !isFps);
+      this.steerPad?.classList.toggle('hidden', isFps);
+      this.btnTouchSecondary?.classList.toggle('hidden', isFps);
+      if (this.btnTouchPrimary) {
+        this.btnTouchPrimary.textContent = isFps ? 'ATIRAR' : 'MARCHA';
+      }
+    } else {
+      this.touchRoot?.classList.add('hidden');
+      if (mode === 'fps_hitscan') {
+        this.requestPointerLock();
+      }
+    }
+
+    this._updatePointerOverlay();
+  }
+
+  deactivate() {
+    this.active = false;
+    this.resetInputs();
+    this.touchRoot?.classList.add('hidden');
+    this.pointerOverlay?.classList.add('hidden');
+    if (document.pointerLockElement) {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  requestPointerLock() {
+    const canvas = this.canvasProvider?.();
+    if (!canvas || typeof canvas.requestPointerLock !== 'function') return;
+    try {
+      canvas.requestPointerLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  _updatePointerOverlay() {
+    if (!this.pointerOverlay) return;
+    const show = this.active && !this.isTouchDevice && this.mode === 'fps_hitscan' && !this.pointerLocked;
+    this.pointerOverlay.classList.toggle('hidden', !show);
+  }
+
+  resetInputs() {
+    this.keys.clear();
+    this.mouseDown = false;
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+    this._primaryQueued = false;
+    this._secondaryQueued = false;
+    this._touchPrimaryHeld = false;
+    this._touchSecondaryHeld = false;
+    this._touchSteerLeft = false;
+    this._touchSteerRight = false;
+    this._joyTouchId = null;
+    this._lookTouchId = null;
+    this._joyMoveX = 0;
+    this._joyMoveZ = 0;
+    if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+
+  /**
+   * Consumes frame deltas and returns normalized input snapshot.
+   */
+  poll() {
+    let moveX = 0;
+    let moveZ = 0;
+
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this._touchSteerLeft) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this._touchSteerRight) moveX += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
+
+    if (this.isTouchDevice && this.mode === 'fps_hitscan') {
+      moveX += this._joyMoveX;
+      moveZ += this._joyMoveZ;
+    }
+
+    const mag = Math.hypot(moveX, moveZ);
+    if (mag > 1) {
+      moveX /= mag;
+      moveZ /= mag;
+    }
+
+    const state = {
+      moveX,
+      moveZ,
+      lookDeltaX: this.lookDeltaX,
+      lookDeltaY: this.lookDeltaY,
+      primaryPressed: this.mouseDown || this.keys.has('Space') || this._touchPrimaryHeld,
+      primaryJustPressed: this._primaryQueued,
+      secondaryPressed: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this._touchSecondaryHeld,
+      secondaryJustPressed: this._secondaryQueued,
+      isTouch: this.isTouchDevice,
+    };
+
+    this.lookDeltaX = 0;
+    this.lookDeltaY = 0;
+    this._primaryQueued = false;
+    this._secondaryQueued = false;
+
+    return state;
+  }
+}
