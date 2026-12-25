@@ -1,8 +1,11 @@
 /**
  * In-Duel HUD & Game Over Modal View.
+ * Includes unified Racing Speedometer + Nitro Bar + Kart Power Slot,
+ * icon-only SVG touch buttons, and adaptive button-symbol hints for Gamepad / PC / Mobile.
  */
 
 import { CONFIG } from '../config.js';
+import { gamepad } from '../core/gamepad.js';
 
 const REASON_LABELS = {
   checkmate: 'Xeque-mate',
@@ -22,7 +25,7 @@ function formatDuration(sec) {
   return `${mm}:${ss}`;
 }
 
-const TOUCH_ICONS = {
+export const TOUCH_ICONS = {
   // Single bullet (Fire)
   bullet: `<svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M12 2.2c2.1 2.1 3.1 4.8 3.1 7.6v7.4H8.9V9.8c0-2.8 1-5.5 3.1-7.6z" fill="currentColor"/>
@@ -60,6 +63,13 @@ const TOUCH_ICONS = {
     <line x1="5" y1="19" x2="19.2" y2="4.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
     <path d="M15.2 4.5h4.3v4.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
+  // Accelerator Pedal (Kart & Drag Race)
+  pedal: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="7" y="3.2" width="10" height="17.6" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <line x1="9.5" y1="7.5" x2="14.5" y2="7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <line x1="9.5" y1="11.5" x2="14.5" y2="11.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <line x1="9.5" y1="15.5" x2="14.5" y2="15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </svg>`,
   // Shift Up (Drag Race)
   shiftUp: `<svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M6.5 15.5L12 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -70,9 +80,11 @@ const TOUCH_ICONS = {
   nitro: `<svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M12.6 2.6c.4 3.4-2.2 4.9-2.2 7.5 0 1.3.9 2.2 2 2.2 1.5 0 2.5-1.5 2.4-3.4 2.5 1.8 3.9 4.5 3.9 7.2A6.7 6.7 0 0 1 12 22a6.7 6.7 0 0 1-6.7-6.7c0-4.4 3.5-7.8 7.3-12.7z" fill="currentColor"/>
   </svg>`,
-  // Lightning bolt (Kart default turbo)
-  turbo: `<svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M13.5 2.5L5.5 13.5h5.8L10 21.5l8.5-11.2h-5.8z" fill="currentColor"/>
+  // Empty power box (?)
+  powerEmpty: `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="4" y="4" width="16" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>
+    <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.6-2.4 2-2.4 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="12" cy="17.2" r="1.2" fill="currentColor"/>
   </svg>`,
   // Mario Kart items
   mushroom: `<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -95,6 +107,33 @@ const TOUCH_ICONS = {
   </svg>`,
 };
 
+const MODE_CONTROL_CHIPS = {
+  fps_hitscan: {
+    gp: [['LS', 'Mover'], ['RS', 'Mirar'], ['RT / A', 'Atirar + ADS'], ['LT', 'Mirar'], ['X', 'Recarregar']],
+    pc: [['WASD', 'Mover'], ['Mouse', 'Mirar'], ['Esq.', 'Atirar + ADS'], ['R', 'Recarregar']],
+  },
+  archery: {
+    gp: [['LS', 'Mover'], ['RS', 'Mirar'], ['Segurar RT/A', 'Tensionar'], ['Soltar', 'Disparar']],
+    pc: [['WASD', 'Mover'], ['Segurar Esq.', 'Tensionar'], ['Soltar', 'Disparar']],
+  },
+  kart_race: {
+    gp: [['RT / A', 'Acelerar'], ['LS', 'Virar'], ['RB / X', 'Nitro'], ['LT / LB', 'Poder']],
+    pc: [['W / ↑', 'Acelerar'], ['A / D', 'Virar'], ['SHIFT', 'Nitro'], ['E / Espaço', 'Poder']],
+  },
+  drag_race: {
+    gp: [['RT', 'Acelerar'], ['A / Y', 'Marcha'], ['RB / X', 'Nitro'], ['LS', 'Desviar']],
+    pc: [['W / ↑', 'Acelerar'], ['Espaço', 'Marcha'], ['SHIFT', 'Nitro'], ['A / D', 'Desviar']],
+  },
+  tic_tac_toe: {
+    gp: [['D-Pad / LS', 'Mover'], ['A / RT', 'Marcar']],
+    pc: [['Clique', 'Marcar casa']],
+  },
+  rps_duel: {
+    gp: [['X', 'Pedra'], ['Y', 'Papel'], ['B', 'Tesoura'], ['A', 'Confirmar']],
+    pc: [['Clique', 'Escolher jogada']],
+  },
+};
+
 export class HudView {
   constructor() {
     // Top duel HUD
@@ -112,6 +151,7 @@ export class HudView {
     // Countdown & banners
     this.countdownEl = document.getElementById('hud-countdown');
     this.bannerEl = document.getElementById('hud-banner');
+    this.duelControlsBar = document.getElementById('duel-controls-bar');
 
     // FPS / Archery elements
     this.fpsRoot = document.getElementById('hud-fps');
@@ -122,17 +162,23 @@ export class HudView {
     this.damageFlash = document.getElementById('damage-flash');
     this.btnTouchPrimary = document.getElementById('btn-touch-primary');
     this.btnTouchSecondary = document.getElementById('btn-touch-secondary');
+    this.btnTouchPower = document.getElementById('btn-touch-power');
     this.btnTouchLeftFire = document.getElementById('btn-touch-left-fire');
     this.btnTouchAds = document.getElementById('btn-touch-ads');
     this.btnTouchReload = document.getElementById('btn-touch-reload');
 
-    // Drag elements
+    // Unified Racing HUD elements (Drag + Kart)
     this.dragRoot = document.getElementById('hud-drag');
+    this.speedoArc = document.getElementById('race-speedo-arc');
+    this.dragRpmSection = document.getElementById('drag-rpm-section');
     this.dragGear = document.getElementById('drag-gear');
     this.dragSpeed = document.getElementById('drag-speed');
     this.dragRpmFill = document.getElementById('drag-rpm-fill');
+    this.raceNitroFill = document.getElementById('race-nitro-fill');
     this.dragFeedback = document.getElementById('drag-shift-feedback');
     this.dragNitroBadge = document.getElementById('drag-nitro-badge');
+    this.kartPowerBox = document.getElementById('kart-power-box');
+    this.kartPowerSlot = document.getElementById('kart-power-slot');
 
     // Game Over elements
     this.goTitle = document.getElementById('gameover-title');
@@ -148,6 +194,7 @@ export class HudView {
     this._dmgTimer = null;
     this._bannerTimer = null;
     this._currentMode = null;
+    this._isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   }
 
   setMode(minigameId) {
@@ -155,8 +202,11 @@ export class HudView {
     const meta = CONFIG.MINIGAME_META[minigameId];
     if (this.modeName) this.modeName.textContent = meta ? meta.title : 'DUELO';
     const isShooter = minigameId === 'fps_hitscan' || minigameId === 'archery';
+    const isRace = minigameId === 'drag_race' || minigameId === 'kart_race';
     this.fpsRoot?.classList.toggle('hidden', !isShooter);
-    this.dragRoot?.classList.toggle('hidden', minigameId !== 'drag_race');
+    this.dragRoot?.classList.toggle('hidden', !isRace);
+    this.dragRpmSection?.classList.toggle('hidden', minigameId !== 'drag_race');
+    this.kartPowerBox?.classList.toggle('hidden', minigameId !== 'kart_race');
     this.setAdsState(false, false);
 
     // Apply crisp icon-only SVG symbols to all touch buttons for this mode
@@ -168,21 +218,43 @@ export class HudView {
       if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.bow;
       if (this.btnTouchLeftFire) this.btnTouchLeftFire.innerHTML = TOUCH_ICONS.bow;
     } else if (minigameId === 'drag_race') {
-      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.shiftUp;
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.pedal;
+      if (this.btnTouchPower) this.btnTouchPower.innerHTML = TOUCH_ICONS.shiftUp;
     } else if (minigameId === 'kart_race') {
+      if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.pedal;
       this.setKartItemIcon(null);
     } else {
       if (this.btnTouchPrimary) this.btnTouchPrimary.innerHTML = TOUCH_ICONS.bullet;
       if (this.btnTouchLeftFire) this.btnTouchLeftFire.innerHTML = TOUCH_ICONS.bullet;
     }
+
+    this.refreshControlsBar();
+  }
+
+  refreshControlsBar() {
+    if (!this.duelControlsBar || !this._currentMode) return;
+    const spec = MODE_CONTROL_CHIPS[this._currentMode];
+    // Hide keyboard prompt bar on pure touch devices when no gamepad is connected
+    if (!spec || (this._isTouch && !gamepad.connected)) {
+      this.duelControlsBar.classList.add('hidden');
+      return;
+    }
+    const items = gamepad.connected ? spec.gp : spec.pc;
+    this.duelControlsBar.innerHTML = items
+      .map(([btn, label]) => `<span class="ctrl-chip"><kbd>${btn}</kbd>${label}</span>`)
+      .join('');
+    this.duelControlsBar.classList.remove('hidden');
   }
 
   setKartItemIcon(itemId) {
-    if (!this.btnTouchPrimary) return;
-    if (itemId && TOUCH_ICONS[itemId]) {
-      this.btnTouchPrimary.innerHTML = TOUCH_ICONS[itemId];
-    } else {
-      this.btnTouchPrimary.innerHTML = TOUCH_ICONS.turbo;
+    const icon = itemId && TOUCH_ICONS[itemId] ? TOUCH_ICONS[itemId] : TOUCH_ICONS.powerEmpty;
+    if (this.btnTouchPower && this._currentMode === 'kart_race') {
+      this.btnTouchPower.innerHTML = icon;
+      this.btnTouchPower.classList.toggle('has-item', Boolean(itemId));
+    }
+    if (this.kartPowerSlot) {
+      this.kartPowerSlot.innerHTML = itemId && TOUCH_ICONS[itemId] ? TOUCH_ICONS[itemId] : '—';
+      this.kartPowerSlot.classList.toggle('has-item', Boolean(itemId));
     }
   }
 
@@ -282,33 +354,87 @@ export class HudView {
     this._dmgTimer = setTimeout(() => this.damageFlash.classList.remove('show'), 200);
   }
 
-  updateDrag({ gear, rpm, speedKmh, nitroState, feedback }) {
+  /**
+   * Unified Racing HUD update for BOTH Kart Race and Drag Race:
+   * updates Speedometer SVG arc, Nitro Bar (0-100%), Gear/RPM (Drag), and Power Slot (Kart).
+   */
+  updateRaceGauge({
+    mode,
+    gear,
+    rpm,
+    speedKmh,
+    maxKmh = 300,
+    nitroPct,
+    nitroState,
+    heldItem,
+    feedback,
+  }) {
+    if (speedKmh !== undefined && this.dragSpeed) {
+      this.dragSpeed.textContent = String(Math.max(0, Math.round(speedKmh)));
+    }
+    if (speedKmh !== undefined && this.speedoArc) {
+      const ratio = Math.max(0, Math.min(1, speedKmh / Math.max(1, maxKmh)));
+      // Arc path length is ~120
+      const dashOffset = 120 * (1 - ratio);
+      this.speedoArc.setAttribute('stroke-dashoffset', dashOffset.toFixed(1));
+      this.speedoArc.classList.toggle('high-speed', ratio > 0.78);
+    }
+
     if (gear !== undefined && this.dragGear) this.dragGear.textContent = String(gear);
-    if (speedKmh !== undefined && this.dragSpeed) this.dragSpeed.textContent = `${speedKmh} km/h`;
     if (rpm !== undefined && this.dragRpmFill) {
       const pct = Math.max(0, Math.min(100, Math.round(rpm * 100)));
       this.dragRpmFill.style.width = `${pct}%`;
       this.dragRpmFill.classList.toggle('in-sweetspot', rpm >= 0.74 && rpm <= 0.92);
       this.dragRpmFill.classList.toggle('overrev', rpm > 0.95);
     }
+
+    if (typeof nitroPct === 'number' && this.raceNitroFill) {
+      const clamped = Math.max(0, Math.min(100, Math.round(nitroPct)));
+      this.raceNitroFill.style.width = `${clamped}%`;
+      this.raceNitroFill.classList.toggle('active', nitroState === 'active');
+      this.raceNitroFill.classList.toggle('ready', nitroState === 'ready');
+    }
+
+    if (nitroState && this.dragNitroBadge) {
+      this.dragNitroBadge.className = 'nitro-status-text';
+      if (nitroState === 'active') {
+        this.dragNitroBadge.textContent = 'ATIVO!';
+        this.dragNitroBadge.classList.add('active');
+      } else if (nitroState === 'ready') {
+        this.dragNitroBadge.textContent = 'PRONTO';
+        this.dragNitroBadge.classList.add('ready');
+      } else if (nitroState === 'charging') {
+        this.dragNitroBadge.textContent = 'CARREGANDO';
+      } else {
+        this.dragNitroBadge.textContent = 'VAZIO';
+      }
+    }
+
+    if (mode === 'kart_race' && heldItem !== undefined) {
+      this.setKartItemIcon(heldItem);
+    }
+
     if (feedback !== undefined && this.dragFeedback) {
       this.dragFeedback.textContent = feedback;
     }
-    if (nitroState && this.dragNitroBadge) {
-      this.dragNitroBadge.className = 'drag-nitro-badge';
-      if (nitroState === 'ready') {
-        this.dragNitroBadge.textContent = 'NITRO PRONTO';
-      } else if (nitroState === 'active') {
-        this.dragNitroBadge.textContent = 'NITRO ATIVO!';
-        this.dragNitroBadge.classList.add('active');
-      } else {
-        this.dragNitroBadge.textContent = 'NITRO USADO';
-        this.dragNitroBadge.classList.add('used');
-      }
-    }
   }
 
-  renderGameOver({ winner, localColor, reason, durationSeconds, movesCount, whiteDuelWins, blackDuelWins, peerConnected, coinsEarned = 0 }) {
+  // Legacy alias
+  updateDrag(data) {
+    this.updateRaceGauge({ mode: 'drag_race', ...data });
+  }
+
+  renderGameOver({
+    winner,
+    localColor,
+    reason,
+    durationSeconds,
+    movesCount,
+    whiteDuelWins,
+    blackDuelWins,
+    peerConnected,
+    coinsEarned = 0,
+  }) {
     const isDraw = winner === 'draw';
     const didWin = !isDraw && winner === localColor;
 
@@ -336,7 +462,8 @@ export class HudView {
     }
     if (this.btnRematch) {
       this.btnRematch.disabled = !peerConnected;
-      this.btnRematch.textContent = peerConnected ? 'Revanche' : 'Oponente desconectou';
+      const badge = '<kbd class="key-badge" data-key-gp="A" data-key-pc="ENTER"></kbd>';
+      this.btnRematch.innerHTML = peerConnected ? `Revanche ${badge}` : 'Oponente desconectou';
     }
   }
 

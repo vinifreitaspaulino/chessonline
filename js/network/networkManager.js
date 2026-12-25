@@ -15,8 +15,8 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RELIABLE_NOSTR_RELAYS = [
   'wss://nos.lol',
   'wss://relay.primal.net',
-  'wss://relay.snort.social',
   'wss://nostr.mom',
+  'wss://relay.nostr.bg',
 ];
 
 const WS_STATE_NAMES = {
@@ -25,6 +25,49 @@ const WS_STATE_NAMES = {
   2: 'CLOSING',
   3: 'CLOSED',
 };
+
+function buildRtcConfig(forceRelay = false) {
+  return {
+    iceCandidatePoolSize: 4,
+    iceTransportPolicy: forceRelay ? 'relay' : 'all',
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'stun:openrelay.metered.ca:80' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:standard.relay.metered.ca:80',
+        username: 'e8dd65b92c62d3e36cab4f44',
+        credential: '3g6yA4L9g6C6k2zG',
+      },
+      {
+        urls: 'turn:standard.relay.metered.ca:443?transport=tcp',
+        username: 'e8dd65b92c62d3e36cab4f44',
+        credential: '3g6yA4L9g6C6k2zG',
+      },
+    ],
+  };
+}
 
 export function generateRoomCode(length = 4) {
   let code = '';
@@ -61,6 +104,25 @@ export class NetworkManager {
     this.diagTimer = null;
     this._lastRelaySnapshot = '';
     this._watchedPcs = new WeakSet();
+    this._connectParams = null;
+    this._forceRelay = false;
+    this._didRelayFallback = false;
+    this._iceFailCount = 0;
+    this._fallbackTimer = null;
+
+    // Intercept Trystero/simple-peer "Connection failed." on same-Wi-Fi NAT hairpinning
+    window.addEventListener('error', (ev) => {
+      if (
+        this.room &&
+        !this.connected &&
+        !this._forceRelay &&
+        !this._didRelayFallback &&
+        typeof ev?.message === 'string' &&
+        ev.message.includes('Connection failed')
+      ) {
+        this._scheduleRelayFallback('Falha P2P direta (mesmo Wi-Fi / NAT Loopback)');
+      }
+    });
   }
 
   on(event, handler) {
@@ -81,23 +143,52 @@ export class NetworkManager {
     }
   }
 
-  createRoom(nickname, handshakeExtra = {}) {
+  createRoom(nickname, handshakeExtra = {}, options = {}) {
     const code = generateRoomCode(4);
-    this._connect(code, 'host', nickname, handshakeExtra);
+    this._forceRelay = Boolean(options.forceRelay);
+    this._didRelayFallback = false;
+    this._connect(code, 'host', nickname, handshakeExtra, this._forceRelay);
     return code;
   }
 
-  joinRoom(rawCode, nickname, handshakeExtra = {}) {
+  joinRoom(rawCode, nickname, handshakeExtra = {}, options = {}) {
     const code = normalizeRoomCode(rawCode);
     if (code.length !== 4) {
       throw new Error('Código inválido. Digite 4 caracteres.');
     }
-    this._connect(code, 'guest', nickname, handshakeExtra);
+    this._forceRelay = Boolean(options.forceRelay);
+    this._didRelayFallback = false;
+    this._connect(code, 'guest', nickname, handshakeExtra, this._forceRelay);
     return code;
   }
 
-  _connect(code, role, nickname, handshakeExtra = {}) {
+  _scheduleRelayFallback(reason) {
+    if (this._didRelayFallback || this._forceRelay || this.connected || !this._connectParams) return;
+    if (this._fallbackTimer) return;
+    this._didRelayFallback = true;
+    debugConsole.log(
+      'P2P',
+      `${reason}. Trocando automaticamente para modo Relay (TURN) para contornar bloqueio do roteador Wi-Fi...`,
+      'warn'
+    );
+    this._emit('status_update', {
+      message: 'Rota direta Wi-Fi bloqueada pelo roteador — reconectando via servidor Relay (TURN)...',
+    });
+    const params = { ...this._connectParams };
+    this._fallbackTimer = setTimeout(() => {
+      this._fallbackTimer = null;
+      if (this.connected || !this.room) return;
+      this._forceRelay = true;
+      this._connect(params.code, params.role, params.nickname, params.handshakeExtra, true);
+    }, 900);
+  }
+
+  _connect(code, role, nickname, handshakeExtra = {}, forceRelay = false) {
     this.leaveRoom();
+
+    this._connectParams = { code, role, nickname, handshakeExtra };
+    this._forceRelay = forceRelay;
+    this._iceFailCount = 0;
 
     this.roomCode = code;
     this.role = role;
@@ -108,44 +199,16 @@ export class NetworkManager {
     this._lastRelaySnapshot = '';
 
     const roomNamespace = `room_${code}`;
-    // STUN for direct LAN/WAN + public OpenRelay TURN fallback for mobile 4G/5G CGNAT
-    const rtcConfig = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' },
-        { urls: 'stun:openrelay.metered.ca:80' },
-        {
-          urls: 'turn:openrelay.metered.ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turns:openrelay.metered.ca:443?transport=tcp',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-      ],
-    };
+    const rtcConfig = buildRtcConfig(forceRelay);
 
     debugConsole.log(
       'P2P',
-      `Iniciando sala "${code}" como ${role.toUpperCase()} | selfId=${String(selfId).slice(0, 8)}`,
+      `Iniciando sala "${code}" como ${role.toUpperCase()} (${forceRelay ? 'RELAY/TURN' : 'AUTO LAN+TURN'}) | selfId=${String(selfId).slice(0, 8)}`,
       'info'
     );
     debugConsole.log(
       'P2P',
-      `Conectando a ${RELIABLE_NOSTR_RELAYS.length} relays Nostr compartilhados...`,
+      `Conectando a ${RELIABLE_NOSTR_RELAYS.length} relays Nostr (redundância 2)...`,
       'info'
     );
 
@@ -154,7 +217,7 @@ export class NetworkManager {
         appId: CONFIG.APP_ID,
         rtcConfig,
         relayUrls: RELIABLE_NOSTR_RELAYS,
-        relayRedundancy: RELIABLE_NOSTR_RELAYS.length,
+        relayRedundancy: 2,
       },
       roomNamespace
     );
@@ -204,6 +267,8 @@ export class NetworkManager {
       this.connected = true;
       this.lastPongAt = performance.now();
       clearTimeout(this.joinTimeoutTimer);
+      clearTimeout(this._fallbackTimer);
+      this._fallbackTimer = null;
 
       this.send('handshake', {
         nickname: nickname || 'Jogador',
@@ -292,10 +357,17 @@ export class NetworkManager {
                 ? 'ok'
                 : 'info';
             debugConsole.log('ICE', `Peer ${shortId} iceState -> ${pc.iceConnectionState}`, lvl);
+            if (pc.iceConnectionState === 'failed' && !this.connected) {
+              this._iceFailCount += 1;
+              this._scheduleRelayFallback(`ICE falhou (tentativa ${this._iceFailCount})`);
+            }
           });
           pc.addEventListener('connectionstatechange', () => {
             const lvl = pc.connectionState === 'failed' ? 'error' : pc.connectionState === 'connected' ? 'ok' : 'info';
             debugConsole.log('RTC', `Peer ${shortId} connState -> ${pc.connectionState}`, lvl);
+            if (pc.connectionState === 'failed' && !this.connected) {
+              this._scheduleRelayFallback('RTCPeerConnection failed');
+            }
           });
           pc.addEventListener('icegatheringstatechange', () => {
             debugConsole.log('ICE', `Peer ${shortId} gathering -> ${pc.iceGatheringState}`, 'info');
@@ -424,9 +496,11 @@ export class NetworkManager {
     clearInterval(this.heartbeatTimer);
     clearTimeout(this.joinTimeoutTimer);
     clearInterval(this.diagTimer);
+    clearTimeout(this._fallbackTimer);
     this.heartbeatTimer = null;
     this.joinTimeoutTimer = null;
     this.diagTimer = null;
+    this._fallbackTimer = null;
     if (this.room) {
       try {
         this.room.leave();

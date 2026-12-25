@@ -294,22 +294,22 @@ export class DragBotController {
       this.lateral += (this.targetLateral - this.lateral) * Math.min(1, dt * 3);
 
       // Nitro activation
-      if (!this.nitroUsed && this.distance >= this.nitroTriggerDist) {
+      if (!this.nitroUsed && this.distance >= this.nitroTriggerDist * 1.9) {
         this.nitroUsed = true;
-        this.nitroTimer = 2.0;
+        this.nitroTimer = 2.5;
       }
 
       const nitroActive = this.nitroTimer > 0;
       if (nitroActive) this.nitroTimer = Math.max(0, this.nitroTimer - dt);
 
-      // Smooth simulated 5-gear acceleration curve scaled by difficulty
-      const maxSpd = (nitroActive ? 54 : 43) * this.cfg.dragSpeedMult;
-      const accel = (nitroActive ? 14.5 : 8.6) * this.cfg.dragSpeedMult;
+      // Smooth simulated 5-gear acceleration curve scaled by difficulty for 500m strip
+      const maxSpd = (nitroActive ? 74 : 58) * this.cfg.dragSpeedMult;
+      const accel = (nitroActive ? 19.5 : 11.8) * this.cfg.dragSpeedMult;
       this.speed = Math.min(maxSpd, this.speed + accel * dt);
-      this.gear = Math.min(5, 1 + Math.floor(this.speed / 10));
+      this.gear = Math.min(5, 1 + Math.floor(this.speed / 13));
       this.distance += this.speed * dt;
 
-      if (this.distance >= 250) {
+      if (this.distance >= 500) {
         this.finished = true;
         const elapsedMs = Math.round(performance.now() - this.startedAt);
         this.game.onNetworkEvent({
@@ -467,7 +467,7 @@ export class KartBotController {
       const boosting = this.boostTimer > 0;
       if (boosting) this.boostTimer = Math.max(0, this.boostTimer - dt);
 
-      const angularSpeed = (this.spinTimer > 0 ? 0.22 : boosting ? 0.94 : 0.7) * this.cfg.dragSpeedMult;
+      const angularSpeed = (this.spinTimer > 0 ? 0.16 : boosting ? 0.72 : 0.52) * this.cfg.dragSpeedMult;
       this.angle += angularSpeed * dt;
       if (this.angle >= Math.PI * 2 * 2) {
         this.finished = true;

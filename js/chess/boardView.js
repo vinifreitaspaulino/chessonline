@@ -1,6 +1,7 @@
 /**
  * Minimalist 2D Chess Board View (HTML Grid + per-piece skinned SVG pieces).
- * Supports live play and Chess.com-style read-only FEN replay viewing.
+ * Supports click-to-move, smooth Drag & Drop (mouse & touch), glide animations
+ * between squares, Gamepad cursor navigation, and Chess.com-style FEN replay viewing.
  */
 
 import { Chess } from 'chess.js';
@@ -10,9 +11,11 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
 
 export class BoardView {
-  constructor(boardEl, { onSquareClick } = {}) {
+  constructor(boardEl, { onSquareClick, onDragStart, onDropMove } = {}) {
     this.boardEl = boardEl;
     this.onSquareClick = onSquareClick;
+    this.onDragStart = onDragStart; // (sq) => boolean (true if piece can be dragged)
+    this.onDropMove = onDropMove; // (fromSq, toSq) => void
     this.perspective = 'w';
     this.selectedSquare = null;
     this.gpCursor = null; // { row, col } in visual 0..7 coords
@@ -23,7 +26,186 @@ export class BoardView {
       b: { ...DEFAULT_EQUIPPED_SKINS },
     };
 
+    // Drag & Drop state
+    this._drag = null; // { pointerId, fromSq, startX, startY, active, ghostEl, hoverSq, isTouch }
+    this._suppressNextClick = false;
+    this._lastAnimatedMoveKey = null;
+
     this._buildGrid();
+    this._bindDragHandlers();
+  }
+
+  _bindDragHandlers() {
+    if (!this.onDragStart || !this.onDropMove) return;
+
+    this.boardEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      const btn = e.target.closest?.('.sq');
+      if (!btn) return;
+      const sq = btn.dataset.square;
+      if (!sq) return;
+
+      const canDrag = this.onDragStart(sq);
+      if (!canDrag) return;
+
+      this._drag = {
+        pointerId: e.pointerId,
+        fromSq: sq,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        ghostEl: null,
+        hoverSq: null,
+        isTouch: e.pointerType === 'touch',
+      };
+      try {
+        this.boardEl.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+    });
+
+    this.boardEl.addEventListener('pointermove', (e) => {
+      const d = this._drag;
+      if (!d || e.pointerId !== d.pointerId) return;
+
+      const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+      if (!d.active && dist >= 6) {
+        d.active = true;
+        const srcEntry = this.squareButtons.get(d.fromSq);
+        const svgMarkup = srcEntry?.pieceHost?.innerHTML || '';
+        if (srcEntry && svgMarkup) {
+          srcEntry.btn.classList.add('dragging-source');
+          const rect = srcEntry.btn.getBoundingClientRect();
+          const ghost = document.createElement('div');
+          ghost.className = 'piece-drag-ghost';
+          ghost.style.width = `${rect.width * 0.92}px`;
+          ghost.style.height = `${rect.height * 0.92}px`;
+          ghost.innerHTML = svgMarkup;
+          document.body.appendChild(ghost);
+          d.ghostEl = ghost;
+        }
+      }
+
+      if (d.active && d.ghostEl) {
+        const yOffset = d.isTouch ? -24 : 0;
+        d.ghostEl.style.left = `${e.clientX}px`;
+        d.ghostEl.style.top = `${e.clientY + yOffset}px`;
+
+        const targetSq = this._squareFromClientPoint(e.clientX, e.clientY + yOffset * 0.35);
+        if (targetSq !== d.hoverSq) {
+          if (d.hoverSq) this.squareButtons.get(d.hoverSq)?.btn.classList.remove('drag-hover');
+          d.hoverSq = targetSq;
+          if (targetSq && this.legalTargets.has(targetSq)) {
+            this.squareButtons.get(targetSq)?.btn.classList.add('drag-hover');
+          }
+        }
+      }
+    });
+
+    const finishDrag = (e, cancelled = false) => {
+      const d = this._drag;
+      if (!d || e.pointerId !== d.pointerId) return;
+      this._drag = null;
+
+      try {
+        this.boardEl.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+
+      if (d.fromSq) this.squareButtons.get(d.fromSq)?.btn.classList.remove('dragging-source');
+      if (d.hoverSq) this.squareButtons.get(d.hoverSq)?.btn.classList.remove('drag-hover');
+      if (d.ghostEl && d.ghostEl.parentNode) {
+        d.ghostEl.parentNode.removeChild(d.ghostEl);
+      }
+
+      if (d.active && !cancelled) {
+        this._suppressNextClick = true;
+        setTimeout(() => {
+          this._suppressNextClick = false;
+        }, 60);
+
+        const yOffset = d.isTouch ? -8 : 0;
+        const dropSq = this._squareFromClientPoint(e.clientX, e.clientY + yOffset);
+        if (dropSq && dropSq !== d.fromSq && this.legalTargets.has(dropSq)) {
+          this.onDropMove(d.fromSq, dropSq);
+        }
+      }
+    };
+
+    this.boardEl.addEventListener('pointerup', (e) => finishDrag(e, false));
+    this.boardEl.addEventListener('pointercancel', (e) => finishDrag(e, true));
+  }
+
+  _squareFromClientPoint(clientX, clientY) {
+    const rect = this.boardEl.getBoundingClientRect();
+    if (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    ) {
+      return null;
+    }
+    const col = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const row = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    return this.getSquareAtVisual(row, col);
+  }
+
+  /**
+   * Smoothly animates a piece gliding from `fromSq` to `toSq` + landing bounce.
+   */
+  animateMove(fromSq, toSq, pieceType, pieceColor) {
+    if (!fromSq || !toSq || fromSq === toSq) return;
+    const fromEntry = this.squareButtons.get(fromSq);
+    const toEntry = this.squareButtons.get(toSq);
+    if (!fromEntry || !toEntry) return;
+
+    const fromRect = fromEntry.btn.getBoundingClientRect();
+    const toRect = toEntry.btn.getBoundingClientRect();
+    if (fromRect.width <= 0 || toRect.width <= 0) return;
+
+    const skinId = this.skins[pieceColor]?.[pieceType] || 'classic';
+    const svg = createPieceSvg(pieceType, pieceColor, skinId);
+
+    const ghost = document.createElement('div');
+    ghost.className = 'piece-glide-ghost';
+    ghost.style.left = `${fromRect.left + fromRect.width * 0.1}px`;
+    ghost.style.top = `${fromRect.top + fromRect.height * 0.1}px`;
+    ghost.style.width = `${fromRect.width * 0.8}px`;
+    ghost.style.height = `${fromRect.height * 0.8}px`;
+    ghost.style.transform = 'translate(0px, 0px) scale(1.06)';
+    ghost.innerHTML = svg;
+
+    // Temporarily hide destination piece while ghost glides in
+    const prevOpacity = toEntry.pieceHost.style.opacity;
+    toEntry.pieceHost.style.opacity = '0';
+    document.body.appendChild(ghost);
+
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1)`;
+      });
+    });
+
+    setTimeout(() => {
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      toEntry.pieceHost.style.opacity = prevOpacity;
+      this.triggerLandingPop(toSq);
+    }, 200);
+  }
+
+  triggerLandingPop(sq) {
+    const entry = this.squareButtons.get(sq);
+    if (!entry) return;
+    entry.btn.classList.remove('piece-landed');
+    void entry.btn.offsetWidth;
+    entry.btn.classList.add('piece-landed');
+    setTimeout(() => entry.btn.classList.remove('piece-landed'), 250);
   }
 
   getSquareAtVisual(row, col) {
@@ -114,6 +296,7 @@ export class BoardView {
         btn.appendChild(pieceHost);
 
         btn.addEventListener('click', () => {
+          if (this._suppressNextClick) return;
           this.onSquareClick?.(sq);
         });
 

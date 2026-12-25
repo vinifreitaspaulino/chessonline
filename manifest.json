@@ -1,9 +1,9 @@
 {
-  "name": "CHESS // ARENA BRANCA",
-  "short_name": "Chess FPS",
+  "name": "Chess Online",
+  "short_name": "Chess Online",
   "start_url": "./",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#f6f7f9",
   "theme_color": "#0e1014"
 }

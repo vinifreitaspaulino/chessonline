@@ -9,33 +9,33 @@ import * as THREE from 'three';
 import { BaseMinigame, clamp, lerp, lerpAngle } from './baseMinigame.js';
 import { createArenaMaterials, createDragCar, createSeededRng } from '../whiteTheme.js';
 
-const TRACK_HALF_W = 6.6;
+const TRACK_HALF_W = 8.4;
 const TOTAL_LAPS = 2;
-const SAMPLE_COUNT = 96;
+const SAMPLE_COUNT = 144;
 
 export const KART_TRACKS = [
-  { id: 'oval', name: 'CIRCUITO OVAL' },
-  { id: 'clover', name: 'CIRCUITO TREVO' },
-  { id: 'kidney', name: 'CIRCUITO FEIJÃO' },
+  { id: 'oval', name: 'GRANDE CIRCUITO OVAL' },
+  { id: 'clover', name: 'GRANDE CIRCUITO TREVO' },
+  { id: 'kidney', name: 'GRANDE CIRCUITO FEIJÃO' },
 ];
 
 const POWERUPS = ['mushroom', 'banana', 'shell', 'star'];
 
 /**
- * Evaluates (x, z) on the centerline of any of the 3 closed tracks for angle in [0, 2*PI).
+ * Evaluates (x, z) on the centerline of any of the 3 large closed tracks for angle in [0, 2*PI).
  */
 export function evaluateKartTrack(trackId, angle) {
   if (trackId === 'clover') {
-    const r = 34 + 9 * Math.cos(2 * angle) + 4 * Math.sin(3 * angle);
-    return { x: Math.cos(angle) * r, z: -Math.sin(angle) * (r * 0.82) };
+    const r = 74 + 19 * Math.cos(2 * angle) + 9 * Math.sin(3 * angle);
+    return { x: Math.cos(angle) * r, z: -Math.sin(angle) * (r * 0.84) };
   }
   if (trackId === 'kidney') {
-    const rx = 38 + 8 * Math.cos(angle);
-    const rz = 26 + 7 * Math.sin(2 * angle);
+    const rx = 84 + 18 * Math.cos(angle);
+    const rz = 58 + 15 * Math.sin(2 * angle);
     return { x: Math.cos(angle) * rx, z: -Math.sin(angle) * rz };
   }
-  // Default: classic stadium oval
-  return { x: Math.cos(angle) * 37, z: -Math.sin(angle) * 24 };
+  // Default: large stadium oval
+  return { x: Math.cos(angle) * 82, z: -Math.sin(angle) * 54 };
 }
 
 export function pickKartTrackId(seed) {
@@ -69,16 +69,17 @@ export class KartRaceMinigame extends BaseMinigame {
     }
 
     const s0 = this.samples[0];
-    const startOffset = this.localColor === 'w' ? -2.2 : 2.2;
+    const startOffset = this.localColor === 'w' ? -2.6 : 2.6;
     this.x = s0.x + s0.nx * startOffset;
     this.z = s0.z + s0.nz * startOffset;
     this.heading = Math.atan2(-s0.tx, -s0.tz);
     this.speed = 0;
 
-    // Power-ups & status effects
+    // Separate Nitro Bar (0..100) & Mario Kart Power-Ups
+    this.nitroCharge = 100;
+    this.nitroActive = false;
     this.heldItem = null; // null | 'mushroom' | 'banana' | 'shell' | 'star'
     this.boostTimer = 0;
-    this.boostCooldown = 0;
     this.starTimer = 0;
     this.spinTimer = 0;
 
@@ -88,7 +89,7 @@ export class KartRaceMinigame extends BaseMinigame {
     this.raceStartedAt = 0;
     this.localFinished = false;
 
-    const oppOffset = this.remoteColor === 'w' ? -2.2 : 2.2;
+    const oppOffset = this.remoteColor === 'w' ? -2.6 : 2.6;
     this.remote = {
       x: s0.x + s0.nx * oppOffset,
       z: s0.z + s0.nz * oppOffset,
@@ -109,8 +110,8 @@ export class KartRaceMinigame extends BaseMinigame {
     const { scene, camera, hud } = this.ctx;
     this.mats = createArenaMaterials();
 
-    // Ground plane
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), this.mats.wall);
+    // Large ground plane for expanded circuits
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), this.mats.wall);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;
@@ -124,7 +125,7 @@ export class KartRaceMinigame extends BaseMinigame {
       const mz = (cur.z + next.z) / 2;
       const dx = next.x - cur.x;
       const dz = next.z - cur.z;
-      const segLen = Math.hypot(dx, dz) + 0.55;
+      const segLen = Math.hypot(dx, dz) + 0.75;
       const rotY = Math.atan2(dx, dz);
 
       const tile = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF_W * 2, 0.08, segLen), this.mats.floor);
@@ -135,10 +136,10 @@ export class KartRaceMinigame extends BaseMinigame {
 
       const curbMat = i % 2 === 0 ? this.mats.accentRed : this.mats.pillarEdge;
       for (const side of [-1, 1]) {
-        const cx = mx + cur.nx * side * (TRACK_HALF_W + 0.35);
-        const cz = mz + cur.nz * side * (TRACK_HALF_W + 0.35);
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, segLen), curbMat);
-        curb.position.set(cx, 0.22, cz);
+        const cx = mx + cur.nx * side * (TRACK_HALF_W + 0.4);
+        const cz = mz + cur.nz * side * (TRACK_HALF_W + 0.4);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.5, segLen), curbMat);
+        curb.position.set(cx, 0.25, cz);
         curb.rotation.y = rotY;
         scene.add(curb);
       }
@@ -149,30 +150,31 @@ export class KartRaceMinigame extends BaseMinigame {
     const gantry = new THREE.Group();
     gantry.position.set(s0.x, 0, s0.z);
     gantry.rotation.y = Math.atan2(s0.tx, s0.tz);
-    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.5, 0.6), this.mats.pillarEdge);
-    pL.position.set(-TRACK_HALF_W - 0.5, 2.75, 0);
-    const pR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.5, 0.6), this.mats.pillarEdge);
-    pR.position.set(TRACK_HALF_W + 0.5, 2.75, 0);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF_W * 2 + 1.6, 1.0, 0.7), this.mats.accentRed);
-    bar.position.set(0, 5.1, 0);
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.2, 0.7), this.mats.pillarEdge);
+    pL.position.set(-TRACK_HALF_W - 0.6, 3.1, 0);
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.2, 0.7), this.mats.pillarEdge);
+    pR.position.set(TRACK_HALF_W + 0.6, 3.1, 0);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF_W * 2 + 1.8, 1.15, 0.8), this.mats.accentRed);
+    bar.position.set(0, 5.7, 0);
     gantry.add(pL, pR, bar);
     scene.add(gantry);
 
-    // ---- 6 Mario Kart-Style Collectible '?' Item Boxes ----
+    // ---- 10 Mario Kart-Style Collectible '?' Item Boxes ----
     const boxMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xb45309,
       roughness: 0.25,
       metalness: 0.35,
     });
-    const boxIndices = [12, 28, 44, 60, 76, 88];
-    for (let k = 0; k < boxIndices.length; k++) {
-      const smp = this.samples[boxIndices[k] % SAMPLE_COUNT];
-      const lateral = (k % 3 - 1) * 2.6;
+    const boxCount = 10;
+    for (let k = 0; k < boxCount; k++) {
+      const idx = Math.floor(((k + 0.6) / boxCount) * SAMPLE_COUNT) % SAMPLE_COUNT;
+      const smp = this.samples[idx];
+      const lateral = ((k % 3) - 1) * 3.4;
       const bx = smp.x + smp.nx * lateral;
       const bz = smp.z + smp.nz * lateral;
-      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), boxMat);
-      mesh.position.set(bx, 1.15, bz);
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), boxMat);
+      mesh.position.set(bx, 1.25, bz);
       mesh.castShadow = true;
       scene.add(mesh);
       this.itemBoxes.push({ x: bx, z: bz, mesh, respawnTimer: 0 });
@@ -180,25 +182,35 @@ export class KartRaceMinigame extends BaseMinigame {
 
     // Karts
     this.localKart = createDragCar(this.localColor, this.mats);
-    this.localKart.root.scale.set(0.85, 0.85, 0.85);
+    this.localKart.root.scale.set(0.92, 0.92, 0.92);
     this.localKart.root.position.set(this.x, 0, this.z);
     this.localKart.root.rotation.y = this.heading;
     scene.add(this.localKart.root);
 
     this.remoteKart = createDragCar(this.remoteColor, this.mats);
-    this.remoteKart.root.scale.set(0.85, 0.85, 0.85);
+    this.remoteKart.root.scale.set(0.92, 0.92, 0.92);
     this.remoteKart.root.position.set(this.remote.x, 0, this.remote.z);
     this.remoteKart.root.rotation.y = this.remote.ry;
     scene.add(this.remoteKart.root);
 
-    camera.fov = 75;
+    camera.fov = 76;
+    camera.far = 360;
     camera.updateProjectionMatrix();
-    camera.position.set(this.x + Math.sin(this.heading) * 8.5, 4.2, this.z + Math.cos(this.heading) * 8.5);
-    camera.lookAt(this.x, 1.0, this.z);
+    camera.position.set(this.x + Math.sin(this.heading) * 9.2, 4.5, this.z + Math.cos(this.heading) * 9.2);
+    camera.lookAt(this.x, 1.1, this.z);
 
     hud.setMode('kart_race');
     hud.setKartItemIcon(null);
-    hud.showBanner(`${this.trackMeta.name} • PEGUE PODERES NA PISTA!`, 2200);
+    hud.updateRaceGauge({
+      mode: 'kart_race',
+      speedKmh: 0,
+      maxKmh: 280,
+      nitroPct: 100,
+      nitroState: 'ready',
+      heldItem: null,
+      feedback: 'SEGURE ACELERAR • NITRO (SHIFT/RB) • PODER (E/LT/LB)',
+    });
+    hud.showBanner(`${this.trackMeta.name} • SEGURE ACELERAR!`, 2200);
     this._syncHudBars();
   }
 
@@ -229,7 +241,7 @@ export class KartRaceMinigame extends BaseMinigame {
         ib.mesh.visible = ib.respawnTimer <= 0;
       } else {
         ib.mesh.rotation.y += dt * 2.2;
-        ib.mesh.position.y = 1.15 + Math.sin(nowSec * 3.5 + ib.x) * 0.18;
+        ib.mesh.position.y = 1.25 + Math.sin(nowSec * 3.5 + ib.x) * 0.2;
       }
     }
 
@@ -256,61 +268,84 @@ export class KartRaceMinigame extends BaseMinigame {
     if (this.raceStartedAt === 0) this.raceStartedAt = performance.now();
 
     if (!this.localFinished && !this.finished) {
-      this.boostCooldown = Math.max(0, this.boostCooldown - dt);
       if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
       if (this.starTimer > 0) this.starTimer = Math.max(0, this.starTimer - dt);
       if (this.spinTimer > 0) this.spinTimer = Math.max(0, this.spinTimer - dt);
 
-      // Primary or Secondary button uses held Mario Kart Power-Up (or mini-turbo if empty!)
-      if (input.primaryJustPressed || input.secondaryJustPressed) {
-        if (this.heldItem) {
-          this._useHeldItem();
-        } else if (this.boostCooldown <= 0 && this.spinTimer <= 0) {
-          this.boostTimer = 1.3;
-          this.boostCooldown = 4.2;
+      // 1) Separate POWER button (LT / LB on Gamepad, E/Space on PC, Power Touch button on Mobile)
+      if (input.powerJustPressed && this.heldItem) {
+        this._useHeldItem();
+      }
+
+      // 2) Separate NITRO button (Shift on PC, Flame on Mobile, RB / X on Gamepad)
+      const wantsNitro = Boolean(input.nitroPressed) && this.spinTimer <= 0;
+      if (wantsNitro && (this.nitroActive ? this.nitroCharge > 0 : this.nitroCharge >= 25)) {
+        if (!this.nitroActive) {
           audio.playNitro();
+        }
+        this.nitroActive = true;
+        this.nitroCharge = Math.max(0, this.nitroCharge - 42 * dt);
+        if (this.nitroCharge <= 0) this.nitroActive = false;
+      } else {
+        this.nitroActive = false;
+        if (this.speed > 10) {
+          const regen = Math.abs(input.moveX) > 0.3 ? 21 : 13;
+          this.nitroCharge = Math.min(100, this.nitroCharge + regen * dt);
         }
       }
 
-      const boosting = this.boostTimer > 0 || this.starTimer > 0;
-      const maxSpeed = this.spinTimer > 0 ? 10 : this.starTimer > 0 ? 48 : boosting ? 44 : 31;
-      const accel = this.spinTimer > 0 ? 8 : boosting ? 28 : 16;
-      const throttle = input.moveZ > 0.3 ? -0.4 : 1.0;
-      this.speed = clamp(this.speed + throttle * accel * dt, 0, maxSpeed);
+      // 3) MANUAL ACCELERATION & BRAKING
+      const boosting = this.nitroActive || this.boostTimer > 0 || this.starTimer > 0;
+      const baseMaxSpeed = this.spinTimer > 0 ? 14 : this.starTimer > 0 ? 78 : boosting ? 72 : 52;
+      const baseAccel = this.spinTimer > 0 ? 12 : boosting ? 44 : 26;
 
-      const turnRate = 2.25 * clamp(this.speed / 12, 0.45, 1.0);
-      this.heading -= input.moveX * turnRate * dt;
+      if (input.acceleratePressed || boosting) {
+        if (this.speed < baseMaxSpeed) {
+          this.speed = Math.min(baseMaxSpeed, this.speed + baseAccel * dt);
+        } else {
+          this.speed = lerp(this.speed, baseMaxSpeed, dt * 3);
+        }
+      } else if (input.brakePressed) {
+        this.speed = Math.max(-10, this.speed - 38 * dt);
+      } else {
+        this.speed = lerp(this.speed, 0, Math.min(1, dt * 1.8));
+        if (Math.abs(this.speed) < 0.2) this.speed = 0;
+      }
+
+      const turnRate = 2.15 * clamp(Math.abs(this.speed) / 16, 0.35, 1.0);
+      const steerSign = this.speed >= -0.1 ? 1 : -1;
+      this.heading -= input.moveX * turnRate * steerSign * dt;
 
       this.x += -Math.sin(this.heading) * this.speed * dt;
       this.z += -Math.cos(this.heading) * this.speed * dt;
 
       // Soft elastic track containment along the sampled curve
       const nearest = this._findNearestSample(this.x, this.z);
-      const maxOffset = TRACK_HALF_W - 0.9;
+      const maxOffset = TRACK_HALF_W - 1.0;
       if (nearest.dist > maxOffset && nearest.dist > 0.01) {
         const ratio = maxOffset / nearest.dist;
         this.x = nearest.sample.x + (this.x - nearest.sample.x) * ratio;
         this.z = nearest.sample.z + (this.z - nearest.sample.z) * ratio;
-        this.speed *= 0.88;
+        this.speed *= 0.9;
       }
 
       // Check Item Box pickup
       if (!this.heldItem) {
         for (const ib of this.itemBoxes) {
           if (ib.respawnTimer > 0) continue;
-          if (Math.hypot(this.x - ib.x, this.z - ib.z) < 2.6) {
+          if (Math.hypot(this.x - ib.x, this.z - ib.z) < 3.0) {
             ib.respawnTimer = 4.5;
             ib.mesh.visible = false;
             this.heldItem = POWERUPS[Math.floor(this.rng() * POWERUPS.length)];
             audio.playPowerup();
             hud.setKartItemIcon(this.heldItem);
             const names = {
-              mushroom: '🍄 COGUMELO TURBO!',
-              banana: '🍌 CASCA DE BANANA!',
-              shell: '🐢 CASCO VERMELHO!',
-              star: '⭐ ESTRELA INVENCÍVEL!',
+              mushroom: '🍄 COGUMELO TURBO! (LT/LB ou E)',
+              banana: '🍌 CASCA DE BANANA! (LT/LB ou E)',
+              shell: '🐢 CASCO VERMELHO! (LT/LB ou E)',
+              star: '⭐ ESTRELA INVENCÍVEL! (LT/LB ou E)',
             };
-            hud.showBanner(names[this.heldItem] || 'PODER COLETADO!', 1400);
+            hud.showBanner(names[this.heldItem] || 'PODER COLETADO!', 1500);
             break;
           }
         }
@@ -338,8 +373,17 @@ export class KartRaceMinigame extends BaseMinigame {
         const lapFrac = nearest.idx / SAMPLE_COUNT;
         this.progress = clamp(((this.lap + lapFrac) / TOTAL_LAPS) * 100, 0, 99.5);
       }
+
+      hud.updateRaceGauge({
+        mode: 'kart_race',
+        speedKmh: Math.round(Math.abs(this.speed) * 3.6),
+        maxKmh: 280,
+        nitroPct: this.nitroCharge,
+        nitroState: this.nitroActive ? 'active' : this.nitroCharge >= 25 ? 'ready' : 'charging',
+        heldItem: this.heldItem,
+      });
     } else {
-      this.speed = Math.max(0, this.speed - 20 * dt);
+      this.speed = Math.max(0, this.speed - 24 * dt);
       this.x += -Math.sin(this.heading) * this.speed * dt;
       this.z += -Math.cos(this.heading) * this.speed * dt;
     }
@@ -347,15 +391,20 @@ export class KartRaceMinigame extends BaseMinigame {
     // Update local kart mesh (spin animation when hit by banana/shell!)
     this.localKart.root.position.set(this.x, 0, this.z);
     this.localKart.root.rotation.y = this.heading + (this.spinTimer > 0 ? this.spinTimer * 12 : 0);
-    this.localKart.flame.visible = this.boostTimer > 0 || this.starTimer > 0;
+    this.localKart.flame.visible = this.nitroActive || this.boostTimer > 0 || this.starTimer > 0;
 
-    // Chase camera
-    const camBackX = Math.sin(this.heading) * 8.5;
-    const camBackZ = Math.cos(this.heading) * 8.5;
+    // Dynamic chase camera
+    const camBack = 9.2 + (Math.abs(this.speed) / 72) * 2.2;
+    const camBackX = Math.sin(this.heading) * camBack;
+    const camBackZ = Math.cos(this.heading) * camBack;
     camera.position.x = lerp(camera.position.x, this.x + camBackX, Math.min(1, dt * 8));
-    camera.position.y = lerp(camera.position.y, 4.1, Math.min(1, dt * 8));
+    camera.position.y = lerp(camera.position.y, 4.5, Math.min(1, dt * 8));
     camera.position.z = lerp(camera.position.z, this.z + camBackZ, Math.min(1, dt * 8));
-    camera.lookAt(this.x - Math.sin(this.heading) * 12, 1.0, this.z - Math.cos(this.heading) * 12);
+    camera.lookAt(this.x - Math.sin(this.heading) * 14, 1.2, this.z - Math.cos(this.heading) * 14);
+
+    const targetFov = 76 + (this.nitroActive || this.boostTimer > 0 || this.starTimer > 0 ? 11 : 0);
+    camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt * 7));
+    camera.updateProjectionMatrix();
 
     this._syncHudBars();
   }
@@ -528,7 +577,7 @@ export class KartRaceMinigame extends BaseMinigame {
       z: Number(this.z.toFixed(2)),
       ry: Number(this.heading.toFixed(3)),
       progress: Number(this.progress.toFixed(1)),
-      boost: this.boostTimer > 0 || this.starTimer > 0,
+      boost: this.nitroActive || this.boostTimer > 0 || this.starTimer > 0,
     };
   }
 

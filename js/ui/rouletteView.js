@@ -8,6 +8,7 @@
 import { CONFIG } from '../config.js';
 import { getWeaponForPiece } from '../arena/weapons.js';
 import { PIECE_NAMES } from '../core/skins.js';
+import { gamepad } from '../core/gamepad.js';
 
 export class RouletteView {
   constructor(audio) {
@@ -117,7 +118,11 @@ export class RouletteView {
 
       const meta = CONFIG.MINIGAME_META[minigameId];
       if (this.tipEl && meta) {
-        this.tipEl.textContent = isTouch ? meta.controlsMobile : meta.controlsPC;
+        this.tipEl.textContent = gamepad.connected
+          ? meta.controlsGamepad
+          : isTouch
+            ? meta.controlsMobile
+            : meta.controlsPC;
       }
     }, delay + 80);
     this._timers.push(lockTimer);

@@ -30,9 +30,11 @@ export class InputController {
     this._primaryReleased = false;
     this._reloadQueued = false;
     this._secondaryQueued = false;
+    this._powerQueued = false;
     this._touchPrimaryHeld = false;
     this._touchLeftFireHeld = false;
     this._touchSecondaryHeld = false;
+    this._touchPowerHeld = false;
     this._touchSteerLeft = false;
     this._touchSteerRight = false;
 
@@ -60,6 +62,7 @@ export class InputController {
     this.btnTouchLeftFire = document.getElementById('btn-touch-left-fire');
     this.btnTouchAds = document.getElementById('btn-touch-ads');
     this.btnTouchReload = document.getElementById('btn-touch-reload');
+    this.btnTouchPower = document.getElementById('btn-touch-power');
     this.btnTouchSecondary = document.getElementById('btn-touch-secondary');
     this.pointerOverlay = document.getElementById('pointer-lock-overlay');
 
@@ -75,7 +78,11 @@ export class InputController {
         e.preventDefault();
       }
       if (!this.keys.has(code)) {
-        if (code === 'Space') this._primaryQueued = true;
+        if (code === 'Space') {
+          this._primaryQueued = true;
+          this._powerQueued = true;
+        }
+        if (code === 'KeyE' || code === 'KeyQ') this._powerQueued = true;
         if (code === 'ShiftLeft' || code === 'ShiftRight') this._secondaryQueued = true;
         if (code === 'KeyR') this._reloadQueued = true;
       }
@@ -389,6 +396,17 @@ export class InputController {
     );
 
     bindHoldBtn(
+      this.btnTouchPower,
+      () => {
+        this._touchPowerHeld = true;
+        this._powerQueued = true;
+      },
+      () => {
+        this._touchPowerHeld = false;
+      }
+    );
+
+    bindHoldBtn(
       this.btnTouchSecondary,
       () => {
         this._touchSecondaryHeld = true;
@@ -437,6 +455,7 @@ export class InputController {
     }
 
     const isShooter = this._isShooterMode();
+    const isRace = mode === 'kart_race' || mode === 'drag_race';
     if (this.isTouchDevice) {
       this.touchRoot?.classList.remove('hidden');
       this.joyBase?.classList.toggle('hidden', !isShooter);
@@ -444,10 +463,11 @@ export class InputController {
       this.btnTouchAds?.classList.toggle('hidden', !isShooter);
       this.btnTouchReload?.classList.toggle('hidden', mode !== 'fps_hitscan');
       this.btnTouchLeftFire?.classList.toggle('hidden', !isShooter);
-      this.btnTouchSecondary?.classList.toggle('hidden', mode !== 'drag_race');
+      this.btnTouchPower?.classList.toggle('hidden', !isRace);
+      this.btnTouchSecondary?.classList.toggle('hidden', !isRace);
     } else {
       this.touchRoot?.classList.add('hidden');
-      if (isShooter) {
+      if (isShooter && !gamepad.connected) {
         this.requestPointerLock();
       }
     }
@@ -502,9 +522,11 @@ export class InputController {
     this._primaryReleased = false;
     this._reloadQueued = false;
     this._secondaryQueued = false;
+    this._powerQueued = false;
     this._touchPrimaryHeld = false;
     this._touchLeftFireHeld = false;
     this._touchSecondaryHeld = false;
+    this._touchPowerHeld = false;
     this._touchSteerLeft = false;
     this._touchSteerRight = false;
     this._joyTouchId = null;
@@ -524,7 +546,13 @@ export class InputController {
     const dt = Math.min(0.05, Math.max(0.004, (now - this._lastPollMs) / 1000));
     this._lastPollMs = now;
 
-    const gp = gamepad.poll(now);
+    const prefs = this.getPreferences();
+    const gp = gamepad.poll(now, {
+      deadzoneMin: prefs.gamepadDeadzoneMin ?? 0.14,
+      deadzoneMax: prefs.gamepadDeadzoneMax ?? 0.95,
+      curveType: prefs.gamepadCurveType ?? 'exponential',
+      curveA: prefs.gamepadCurveA ?? 0.45,
+    });
     if (gp.connected) {
       this._updatePointerOverlay();
     }
@@ -561,14 +589,41 @@ export class InputController {
     const gpPrimaryJustReleased =
       gp.connected && (gp.justReleased(GP_BTN.RT) || gp.justReleased(GP_BTN.A) || gp.justReleased(GP_BTN.RB));
 
-    const gpSecondaryPressed =
-      gp.connected && (gp.pressed(GP_BTN.B) || gp.pressed(GP_BTN.X) || gp.pressed(GP_BTN.LT) || gp.pressed(GP_BTN.LB));
-    const gpSecondaryJustPressed =
-      gp.connected &&
-      (gp.justPressed(GP_BTN.B) || gp.justPressed(GP_BTN.X) || gp.justPressed(GP_BTN.LT) || gp.justPressed(GP_BTN.LB));
-
     const gpAiming = gp.connected && (gp.pressed(GP_BTN.LT) || gp.pressed(GP_BTN.LB));
     const gpReloadJustPressed = gp.connected && (gp.justPressed(GP_BTN.X) || gp.justPressed(GP_BTN.B));
+
+    // Racing specific controls:
+    // - Accelerate (manual throttle!): W/Up (PC), Pedal Primary Touch (Mobile), RT/A (Gamepad in Kart; RT in Drag)
+    const isDrag = this.mode === 'drag_race';
+    const gpAccelerate = gp.connected && (isDrag ? gp.pressed(GP_BTN.RT) : gp.pressed(GP_BTN.RT) || gp.pressed(GP_BTN.A));
+    const acceleratePressed =
+      this.keys.has('KeyW') ||
+      this.keys.has('ArrowUp') ||
+      this._touchPrimaryHeld ||
+      gpAccelerate;
+
+    const brakePressed =
+      this.keys.has('KeyS') ||
+      this.keys.has('ArrowDown') ||
+      (gp.connected && gp.pressed(GP_BTN.B));
+
+    // - Nitro (separate from Power!): Shift (PC), Flame Secondary Touch (Mobile), RB / X (Gamepad)
+    const gpNitroPressed = gp.connected && (gp.pressed(GP_BTN.RB) || gp.pressed(GP_BTN.X));
+    const gpNitroJustPressed = gp.connected && (gp.justPressed(GP_BTN.RB) || gp.justPressed(GP_BTN.X));
+    const nitroPressed =
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this._touchSecondaryHeld ||
+      gpNitroPressed;
+    const nitroJustPressed = this._secondaryQueued || gpNitroJustPressed;
+
+    // - Power (Kart item — LT or LB on Gamepad!, E/Space/Q on PC, Power Touch btn on Mobile)
+    const gpPowerJustPressed = gp.connected && (gp.justPressed(GP_BTN.LT) || gp.justPressed(GP_BTN.LB));
+    const powerJustPressed = this._powerQueued || gpPowerJustPressed;
+
+    // - Shift Gear (Drag Race — Space/E on PC, Power/Shift Touch btn on Mobile, A/Y on Gamepad)
+    const gpShiftJustPressed = gp.connected && (gp.justPressed(GP_BTN.A) || gp.justPressed(GP_BTN.Y));
+    const shiftJustPressed = this._powerQueued || gpShiftJustPressed;
 
     const primaryPressed =
       this.mouseDown ||
@@ -579,15 +634,14 @@ export class InputController {
 
     const aiming = this.rightMouseDown || this.touchAdsActive || gpAiming;
 
-    // Right-stick camera look (frame-rate independent, slowed down during ADS/firing)
+    // Right-stick camera look (uses separate gamepadSensitivity + configured curve & deadzones)
     let lookDeltaX = this.lookDeltaX;
     let lookDeltaY = this.lookDeltaY;
     if (gp.connected && this._isShooterMode() && (gp.lookX !== 0 || gp.lookY !== 0)) {
-      const prefs = this.getPreferences();
-      const baseSens = prefs.mouseSensitivity ?? 1.0;
+      const gpSens = prefs.gamepadSensitivity ?? 1.2;
       const zoomScale = aiming || gpPrimaryPressed ? 0.52 : 1.0;
-      const yawSpeed = 2.65 * baseSens * zoomScale;
-      const pitchSpeed = 1.95 * baseSens * zoomScale;
+      const yawSpeed = 2.65 * gpSens * zoomScale;
+      const pitchSpeed = 1.95 * gpSens * zoomScale;
       lookDeltaX += gp.lookX * yawSpeed * dt;
       lookDeltaY += gp.lookY * pitchSpeed * dt;
     }
@@ -601,12 +655,15 @@ export class InputController {
       primaryJustPressed: this._primaryQueued || gpPrimaryJustPressed,
       primaryJustReleased: this._primaryReleased || gpPrimaryJustReleased,
       reloadJustPressed: this._reloadQueued || gpReloadJustPressed,
-      secondaryPressed:
-        this.keys.has('ShiftLeft') ||
-        this.keys.has('ShiftRight') ||
-        this._touchSecondaryHeld ||
-        gpSecondaryPressed,
-      secondaryJustPressed: this._secondaryQueued || gpSecondaryJustPressed,
+      secondaryPressed: nitroPressed,
+      secondaryJustPressed: nitroJustPressed,
+      // Dedicated racing & power controls
+      acceleratePressed,
+      brakePressed,
+      nitroPressed,
+      nitroJustPressed,
+      powerJustPressed,
+      shiftJustPressed,
       aiming,
       isTouch: this.isTouchDevice,
       // Gamepad discrete navigation (used by Tabletop minigames)
@@ -626,6 +683,7 @@ export class InputController {
     this._primaryReleased = false;
     this._reloadQueued = false;
     this._secondaryQueued = false;
+    this._powerQueued = false;
 
     return state;
   }

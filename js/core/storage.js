@@ -11,8 +11,16 @@ const DEFAULT_STATE = {
     nickname: 'Jogador',
     mouseSensitivity: 1.0,
     touchSensitivity: 1.2,
+    gamepadSensitivity: 1.2,
+    gamepadCurveType: 'exponential', // 'linear' | 'exponential'
+    gamepadCurveA: 0.45, // -1.0 (left, concave) .. +1.0 (right, convex)
+    gamepadDeadzoneMin: 0.14, // 0.02 .. 0.45
+    gamepadDeadzoneMax: 0.95, // 0.55 .. 1.00
     soundEnabled: true,
     volume: 0.7,
+    gameMode: 'party', // 'classic' | 'party'
+    botDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
+    forceRelay: false,
     enabledMinigames: [...CONFIG.ACTIVE_MINIGAMES],
     selectionMode: 'random', // 'random' | 'manual' (Choose vs Bot, Vote in P2P)
   },
@@ -62,6 +70,15 @@ class StorageService {
       }
       if (prefs.selectionMode === 'vote' || prefs.selectionMode === 'choose') {
         prefs.selectionMode = 'manual';
+      }
+      if (!['classic', 'party'].includes(prefs.gameMode)) {
+        prefs.gameMode = 'party';
+      }
+      if (!['easy', 'medium', 'hard'].includes(prefs.botDifficulty)) {
+        prefs.botDifficulty = 'medium';
+      }
+      if (!['linear', 'exponential'].includes(prefs.gamepadCurveType)) {
+        prefs.gamepadCurveType = 'exponential';
       }
       const ecoRaw = parsed.economy && typeof parsed.economy === 'object' ? parsed.economy : {};
       const owned = Array.isArray(ecoRaw.ownedSkins)
@@ -113,11 +130,38 @@ class StorageService {
     if (typeof partial.touchSensitivity === 'number' && Number.isFinite(partial.touchSensitivity)) {
       next.touchSensitivity = Math.min(2.8, Math.max(0.4, partial.touchSensitivity));
     }
+    if (typeof partial.gamepadSensitivity === 'number' && Number.isFinite(partial.gamepadSensitivity)) {
+      next.gamepadSensitivity = Math.min(3.0, Math.max(0.3, partial.gamepadSensitivity));
+    }
+    if (['linear', 'exponential'].includes(partial.gamepadCurveType)) {
+      next.gamepadCurveType = partial.gamepadCurveType;
+    }
+    if (typeof partial.gamepadCurveA === 'number' && Number.isFinite(partial.gamepadCurveA)) {
+      next.gamepadCurveA = Math.min(1.0, Math.max(-1.0, partial.gamepadCurveA));
+    }
+    if (typeof partial.gamepadDeadzoneMin === 'number' && Number.isFinite(partial.gamepadDeadzoneMin)) {
+      next.gamepadDeadzoneMin = Math.min(0.45, Math.max(0.02, partial.gamepadDeadzoneMin));
+    }
+    if (typeof partial.gamepadDeadzoneMax === 'number' && Number.isFinite(partial.gamepadDeadzoneMax)) {
+      next.gamepadDeadzoneMax = Math.min(1.0, Math.max(0.55, partial.gamepadDeadzoneMax));
+    }
+    if (next.gamepadDeadzoneMin >= next.gamepadDeadzoneMax - 0.1) {
+      next.gamepadDeadzoneMin = Math.max(0.02, next.gamepadDeadzoneMax - 0.12);
+    }
     if (typeof partial.soundEnabled === 'boolean') {
       next.soundEnabled = partial.soundEnabled;
     }
     if (typeof partial.volume === 'number' && Number.isFinite(partial.volume)) {
       next.volume = Math.min(1, Math.max(0, partial.volume));
+    }
+    if (['classic', 'party'].includes(partial.gameMode)) {
+      next.gameMode = partial.gameMode;
+    }
+    if (['easy', 'medium', 'hard'].includes(partial.botDifficulty)) {
+      next.botDifficulty = partial.botDifficulty;
+    }
+    if (typeof partial.forceRelay === 'boolean') {
+      next.forceRelay = partial.forceRelay;
     }
     if (Array.isArray(partial.enabledMinigames) && partial.enabledMinigames.length > 0) {
       next.enabledMinigames = partial.enabledMinigames.filter((id) => CONFIG.ACTIVE_MINIGAMES.includes(id));

@@ -64,6 +64,29 @@ body {
 .screen.active {
   display: flex;
   flex-direction: column;
+  animation: screenFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes screenFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .overlay-screen.active {
@@ -75,6 +98,42 @@ body {
   padding: 20px;
   background: rgba(246, 247, 249, 0.94);
   backdrop-filter: blur(8px);
+}
+
+.modal-card {
+  animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Dynamic Key / Gamepad Button Badges */
+.key-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 4px;
+  background: rgba(14, 16, 20, 0.14);
+  border: 1px solid rgba(14, 16, 20, 0.28);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: inherit;
+  vertical-align: middle;
+}
+
+.key-badge:empty {
+  display: none;
+}
+
+.btn-primary .key-badge,
+.btn-dark .key-badge {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
 }
 
 /* Typography */
@@ -106,13 +165,19 @@ p {
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
   user-select: none;
   touch-action: manipulation;
 }
 
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(14, 16, 20, 0.08);
+}
+
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.96);
+  box-shadow: none;
 }
 
 .btn:disabled {

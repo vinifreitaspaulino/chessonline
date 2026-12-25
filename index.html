@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="description" content="Chess FPS P2P (Arena Branca) — Xadrez multiplayer peer-to-peer onde cada captura se transforma em um duelo 3D relâmpago." />
-  <title>CHESS // ARENA BRANCA — Chess FPS P2P</title>
+  <meta name="description" content="Chess Online — Xadrez multiplayer P2P e offline contra Bot com Modo Clássico e Modo Festa com minigames 3D." />
+  <title>Chess Online</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230e1014'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23ffffff'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
 
@@ -30,8 +30,8 @@
 <body>
   <!-- Mobile Portrait Landscape Prompt (dismissible) -->
   <div id="landscape-prompt" class="landscape-prompt hidden" role="status">
-    <span>Modo horizontal recomendado</span>
-    <button id="btn-landscape-fullscreen" class="btn btn-primary btn-xs" type="button">⛶ Tela Cheia Horizontal</button>
+    <span>Modo horizontal disponível para minigames</span>
+    <button id="btn-landscape-fullscreen" class="btn btn-primary btn-xs" type="button">⛶ Tela Cheia</button>
     <button id="btn-landscape-dismiss" class="btn-icon" type="button" aria-label="Fechar">✕</button>
   </div>
 
@@ -48,16 +48,16 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">♞</span>
           <div>
-            <h1>CHESS <span class="accent">//</span> ARENA BRANCA</h1>
-            <p class="brand-sub">Xadrez P2P onde cada captura é decidida em duelo 3D</p>
+            <h1>CHESS <span class="accent">ONLINE</span></h1>
+            <p class="brand-sub">Modo Clássico ou Modo Festa • Online P2P ou Offline vs Bot</p>
           </div>
         </div>
         <div class="header-actions">
           <button id="btn-fullscreen-lobby" class="btn btn-ghost btn-sm" type="button" title="Tela cheia">⛶</button>
           <button id="btn-sound-toggle" class="btn btn-ghost btn-sm" type="button" title="Alternar áudio">
-            <span id="sound-toggle-label">Som: ON</span>
+            <span id="sound-toggle-label">🔊 ON</span>
           </button>
-          <button id="btn-settings-toggle" class="btn btn-ghost btn-sm" type="button">Ajustes</button>
+          <button id="btn-settings-toggle" class="btn btn-ghost btn-sm" type="button" title="Ajustes">⚙ Ajustes</button>
           <button id="btn-console-lobby" class="btn btn-ghost btn-sm" type="button">Console</button>
         </div>
       </header>
@@ -68,90 +68,114 @@
           <span id="lobby-coins-pill" class="coins-pill" title="Suas moedas">🪙 <strong id="lobby-coins-val">150</strong> moedas</span>
         </div>
         <button id="btn-open-shop" class="btn btn-dark btn-sm economy-shop-btn" type="button">
-          Abrir Loja de Skins
+          🛍 Loja de Skins
         </button>
       </section>
 
-      <!-- Settings Drawer -->
-      <section id="settings-panel" class="panel settings-panel hidden" aria-label="Preferências">
-        <div class="panel-row settings-grid">
-          <label class="field">
-            <span>Apelido</span>
-            <input id="input-nickname" type="text" maxlength="18" placeholder="Jogador" autocomplete="off" />
-          </label>
-          <label class="field">
-            <span>Sensibilidade Mouse (<strong id="val-mouse-sens">1.0</strong>)</span>
-            <input id="input-mouse-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
-          </label>
-          <label class="field">
-            <span>Sensibilidade Touch (<strong id="val-touch-sens">1.2</strong>)</span>
-            <input id="input-touch-sens" type="range" min="0.4" max="2.8" step="0.1" value="1.2" />
-          </label>
-          <label class="field">
-            <span>Volume (<strong id="val-volume">70%</strong>)</span>
-            <input id="input-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
-          </label>
-        </div>
-      </section>
-
       <div class="lobby-grid">
-        <!-- Create / Join Room + Minigame Rules + Solo Bot -->
-        <section class="panel lobby-card" aria-label="Conexão P2P">
+        <!-- Guided Match Setup Card -->
+        <section class="panel lobby-card" aria-label="Configurar Partida">
           <div class="card-head">
-            <h2>Sala Multiplayer P2P</h2>
+            <h2>Nova Partida</h2>
             <span id="lobby-conn-badge" class="status-pill status-idle">Pronto</span>
           </div>
 
           <div id="lobby-actions-initial" class="lobby-stack">
-            <!-- Pre-Match Minigame Config -->
-            <div class="match-rules-box">
-              <div class="rules-header">
-                <span class="rules-label">MINIGAMES ATIVOS</span>
-                <select id="select-minigame-mode" class="rules-select" aria-label="Modo de seleção de minigame">
-                  <option value="random">Seleção: Aleatório (Roleta)</option>
-                  <option value="manual">Seleção: Escolha / Votação</option>
-                </select>
-              </div>
-              <div class="minigame-chips" id="minigame-pool-chips">
-                <label class="mg-chip"><input type="checkbox" value="fps_hitscan" checked /><span>Tiro Normal</span></label>
-                <label class="mg-chip"><input type="checkbox" value="drag_race" checked /><span>Arrancada</span></label>
-                <label class="mg-chip"><input type="checkbox" value="archery" checked /><span>Tiro com Arco</span></label>
-                <label class="mg-chip"><input type="checkbox" value="kart_race" checked /><span>Corrida Kart</span></label>
-                <label class="mg-chip"><input type="checkbox" value="tic_tac_toe" checked /><span>Jogo da Velha</span></label>
-                <label class="mg-chip"><input type="checkbox" value="rps_duel" checked /><span>Pedra, Papel, Tesoura</span></label>
+            <!-- STEP 1: Online vs Offline -->
+            <div class="setup-step">
+              <div class="step-label"><span class="step-num">1</span> Como você quer jogar?</div>
+              <div class="choice-grid choice-grid-2" id="play-type-group">
+                <button type="button" class="choice-card active" data-play-type="online">
+                  <span class="choice-icon">🌐</span>
+                  <strong>Online (P2P)</strong>
+                  <small>Jogar com amigo via código ou link</small>
+                </button>
+                <button type="button" class="choice-card" data-play-type="offline">
+                  <span class="choice-icon">🤖</span>
+                  <strong>Offline (vs Bot)</strong>
+                  <small>Treinar sozinho contra IA</small>
+                </button>
               </div>
             </div>
 
-            <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
-              Criar Sala (Jogar de Brancas)
-            </button>
+            <!-- STEP 2A: Bot Difficulty (Offline only) -->
+            <div id="setup-step-bot" class="setup-step hidden">
+              <div class="step-label"><span class="step-num">2</span> Dificuldade do Bot</div>
+              <div class="choice-grid choice-grid-3" id="bot-diff-group">
+                <button type="button" class="choice-pill" data-bot-diff="easy">Fácil</button>
+                <button type="button" class="choice-pill active" data-bot-diff="medium">Médio</button>
+                <button type="button" class="choice-pill" data-bot-diff="hard">Difícil</button>
+              </div>
+            </div>
 
-            <div class="divider"><span>ou entrar em sala</span></div>
+            <!-- STEP 2B/3: Game Mode (Classic vs Party) -->
+            <div class="setup-step">
+              <div class="step-label"><span class="step-num" id="step-num-mode">2</span> Estilo da Partida</div>
+              <div class="choice-grid choice-grid-2" id="game-mode-group">
+                <button type="button" class="choice-card" data-game-mode="classic">
+                  <span class="choice-icon">♟</span>
+                  <strong>Modo Clássico</strong>
+                  <small>Apenas o xadrez tradicional</small>
+                </button>
+                <button type="button" class="choice-card active" data-game-mode="party">
+                  <span class="choice-icon">🎉</span>
+                  <strong>Modo Festa</strong>
+                  <small>Cada captura vira um minigame!</small>
+                </button>
+              </div>
+            </div>
 
-            <form id="form-join-room" class="join-form" novalidate>
-              <input
-                id="input-room-code"
-                type="text"
-                maxlength="4"
-                placeholder="CÓDIGO"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                aria-label="Código da sala"
-              />
-              <button id="btn-join-room" class="btn btn-dark" type="submit">Entrar</button>
-            </form>
+            <!-- STEP 4: Party Minigames & Selection Method (Party mode only) -->
+            <div id="setup-step-party" class="setup-step match-rules-box">
+              <div class="rules-header">
+                <div class="step-label"><span class="step-num" id="step-num-party">3</span> Minigames e Escolha</div>
+                <select id="select-minigame-mode" class="rules-select" aria-label="Modo de seleção de minigame">
+                  <option value="random">Aleatório (Roleta)</option>
+                  <option value="manual">Escolha / Votação</option>
+                </select>
+              </div>
+              <div class="minigame-chips" id="minigame-pool-chips">
+                <label class="mg-chip"><input type="checkbox" value="fps_hitscan" checked /><span>🔫 Tiro</span></label>
+                <label class="mg-chip"><input type="checkbox" value="drag_race" checked /><span>🏎 Arrancada</span></label>
+                <label class="mg-chip"><input type="checkbox" value="archery" checked /><span>🏹 Arco</span></label>
+                <label class="mg-chip"><input type="checkbox" value="kart_race" checked /><span>🏁 Kart</span></label>
+                <label class="mg-chip"><input type="checkbox" value="tic_tac_toe" checked /><span>❌ Velha</span></label>
+                <label class="mg-chip"><input type="checkbox" value="rps_duel" checked /><span>✊ PPT</span></label>
+              </div>
+            </div>
 
-            <div class="divider"><span>ou treinar offline</span></div>
+            <!-- LAUNCH ACTIONS: Online -->
+            <div id="lobby-online-actions" class="lobby-launch-block">
+              <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+                Criar Sala Online (Jogar de Brancas)
+              </button>
 
-            <div class="bot-row">
-              <select id="select-bot-difficulty" class="bot-select" aria-label="Dificuldade do Bot">
-                <option value="easy">Bot: Fácil</option>
-                <option value="medium" selected>Bot: Médio</option>
-                <option value="hard">Bot: Difícil</option>
-              </select>
-              <button id="btn-play-bot" class="btn btn-ghost" type="button">
-                Jogar Sozinho (vs Bot)
+              <div class="divider"><span>ou entrar em sala existente</span></div>
+
+              <form id="form-join-room" class="join-form" novalidate>
+                <input
+                  id="input-room-code"
+                  type="text"
+                  maxlength="4"
+                  placeholder="CÓDIGO"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  aria-label="Código da sala"
+                />
+                <button id="btn-join-room" class="btn btn-dark" type="submit">Entrar</button>
+              </form>
+
+              <label class="relay-toggle-row" title="Ative se dois dispositivos no mesmo Wi-Fi falharem ao conectar diretamente">
+                <input id="chk-force-relay" type="checkbox" />
+                <span>Forçar servidor Relay (recomendado se o roteador Wi-Fi bloquear P2P local)</span>
+              </label>
+            </div>
+
+            <!-- LAUNCH ACTIONS: Offline -->
+            <div id="lobby-offline-actions" class="lobby-launch-block hidden">
+              <button id="btn-play-bot" class="btn btn-primary btn-lg" type="button">
+                Iniciar Partida Offline (vs Bot)
               </button>
             </div>
           </div>
@@ -178,7 +202,7 @@
           </div>
 
           <p class="p2p-notice">
-            Conexão direta P2P (WebRTC — LAN automática no mesmo Wi-Fi). Skins são travadas ao entrar na sala.
+            Conexão P2P WebRTC com fallback automático via Relay para redes Wi-Fi restritas. Skins são travadas na sala.
           </p>
         </section>
 
@@ -201,17 +225,37 @@
     <header class="board-topbar">
       <div class="topbar-left">
         <span class="room-tag">SALA <strong id="board-room-code">----</strong></span>
+        <span id="board-mode-badge" class="mode-badge">FESTA</span>
         <span id="board-conn-status" class="status-pill status-connected">Conectado</span>
         <span id="board-ping" class="ping-tag">-- ms</span>
       </div>
       <div class="topbar-right">
+        <button id="btn-board-settings" class="btn btn-ghost btn-xs" type="button" title="Ajustes (disponível fora de minigames)">⚙</button>
         <button id="btn-fullscreen-board" class="btn btn-ghost btn-xs" type="button" title="Tela cheia">⛶</button>
-        <button id="btn-board-sound" class="btn btn-ghost btn-xs" type="button">Som</button>
-        <button id="btn-resign" class="btn btn-danger-outline btn-xs" type="button">Desistir</button>
+        <button id="btn-board-sound" class="btn btn-ghost btn-xs" type="button" title="Alternar áudio">🔊</button>
+        <button id="btn-resign" class="btn btn-danger-outline btn-xs" type="button">🏳 Desistir</button>
       </div>
     </header>
 
     <div class="board-layout">
+      <!-- Chess.com-style Move History: sits at TOP on Portrait Mobile, and inside sidebar column on Desktop/Landscape! -->
+      <div class="move-history-panel" aria-label="Registro de movimentos">
+        <div class="move-history-head">
+          <span>LANCES</span>
+          <div class="replay-controls">
+            <button id="btn-replay-first" class="replay-btn" type="button" title="Início">⏮</button>
+            <button id="btn-replay-prev" class="replay-btn" type="button" title="Lance anterior (LB)">◀<kbd class="key-badge" data-key-gp="LB" data-key-pc="←"></kbd></button>
+            <button id="btn-replay-next" class="replay-btn" type="button" title="Próximo lance (RB)">▶<kbd class="key-badge" data-key-gp="RB" data-key-pc="→"></kbd></button>
+            <button id="btn-replay-live" class="replay-btn" type="button" title="Ao vivo (Y)">⏭<kbd class="key-badge" data-key-gp="Y" data-key-pc=""></kbd></button>
+          </div>
+        </div>
+        <div id="replay-banner" class="replay-banner hidden">
+          <span id="replay-banner-text">Revendo lance</span>
+          <button id="btn-return-live" class="btn-link" type="button">Voltar ao vivo <kbd class="key-badge" data-key-gp="B" data-key-pc="ESC"></kbd></button>
+        </div>
+        <div id="move-list" class="move-list"></div>
+      </div>
+
       <div class="board-column">
         <div class="board-stage">
           <div id="chess-board" class="chess-board" role="grid" aria-label="Tabuleiro 8 por 8"></div>
@@ -237,25 +281,8 @@
 
         <div class="board-status-bar">
           <div id="turn-indicator" class="turn-indicator">Turno das Brancas</div>
-          <div id="board-hint" class="board-hint">Casas em vermelho disparam duelo 3D</div>
-        </div>
-
-        <!-- Chess.com-style Live Move History & Replay Controls -->
-        <div class="move-history-panel" aria-label="Registro de movimentos">
-          <div class="move-history-head">
-            <span>LANCES DA PARTIDA</span>
-            <div class="replay-controls">
-              <button id="btn-replay-first" class="replay-btn" type="button" title="Início">⏮</button>
-              <button id="btn-replay-prev" class="replay-btn" type="button" title="Lance anterior">◀</button>
-              <button id="btn-replay-next" class="replay-btn" type="button" title="Próximo lance">▶</button>
-              <button id="btn-replay-live" class="replay-btn" type="button" title="Ao vivo">⏭</button>
-            </div>
-          </div>
-          <div id="replay-banner" class="replay-banner hidden">
-            <span id="replay-banner-text">Revendo lance</span>
-            <button id="btn-return-live" class="btn-link" type="button">Voltar ao vivo</button>
-          </div>
-          <div id="move-list" class="move-list"></div>
+          <div id="board-hint" class="board-hint">Clique ou arraste peças • Casas vermelhas disparam duelo</div>
+          <div id="board-controls-legend" class="controls-legend"></div>
         </div>
       </aside>
     </div>
@@ -358,27 +385,58 @@
       <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
     </div>
 
-    <!-- Drag Race HUD -->
+    <!-- Unified Racing HUD: Speedometer + Nitro Bar + Gear/RPM (Drag) + Power Slot (Kart) -->
     <div id="hud-drag" class="hud-drag hidden">
-      <div class="drag-cluster">
-        <div class="drag-readout">
-          <span class="drag-gear-label">MARCHA</span>
-          <strong id="drag-gear">1</strong>
-        </div>
-        <div class="drag-rpm-wrap">
-          <div class="drag-rpm-header">
-            <span>RPM</span>
-            <span id="drag-speed">0 km/h</span>
+      <div class="race-cluster">
+        <!-- SVG Speedometer Gauge -->
+        <div class="speedo-box">
+          <svg class="speedo-svg" viewBox="0 0 100 62" aria-hidden="true">
+            <path class="speedo-bg" d="M 12 52 A 38 38 0 0 1 88 52" fill="none" stroke-width="8" stroke-linecap="round"/>
+            <path id="race-speedo-arc" class="speedo-fill" d="M 12 52 A 38 38 0 0 1 88 52" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="120" stroke-dashoffset="120"/>
+          </svg>
+          <div class="speedo-text">
+            <strong id="drag-speed">0</strong>
+            <span>km/h</span>
           </div>
-          <div class="drag-rpm-track">
-            <div class="drag-rpm-sweetspot"></div>
-            <div id="drag-rpm-fill" class="drag-rpm-fill" style="width: 0%"></div>
-          </div>
-          <div id="drag-shift-feedback" class="drag-shift-feedback">ESPAÇO: TROCAR MARCHA • SHIFT: NITRO • A/D: DESVIAR</div>
         </div>
-        <div class="drag-nitro-badge" id="drag-nitro-badge">NITRO PRONTO</div>
+
+        <!-- Center: Drag Gear/RPM OR Kart Power Slot + Nitro Bar -->
+        <div class="race-center">
+          <div id="drag-rpm-section" class="drag-rpm-wrap">
+            <div class="drag-rpm-header">
+              <span>MARCHA <strong id="drag-gear">1</strong></span>
+              <span>RPM</span>
+            </div>
+            <div class="drag-rpm-track">
+              <div class="drag-rpm-sweetspot"></div>
+              <div id="drag-rpm-fill" class="drag-rpm-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Nitro Bar (shown in BOTH Kart and Drag Race!) -->
+          <div class="nitro-bar-wrap">
+            <div class="nitro-bar-head">
+              <span>🔥 NITRO <kbd class="key-badge" data-key-gp="RB / X" data-key-pc="SHIFT"></kbd></span>
+              <span id="drag-nitro-badge" class="nitro-status-text">PRONTO</span>
+            </div>
+            <div class="nitro-track">
+              <div id="race-nitro-fill" class="nitro-fill" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div id="drag-shift-feedback" class="drag-shift-feedback">W / RT: ACELERAR • SHIFT / RB: NITRO</div>
+        </div>
+
+        <!-- Kart Held Power Box (shown in Kart Race) -->
+        <div id="kart-power-box" class="kart-power-box hidden">
+          <span class="kart-power-label">PODER <kbd class="key-badge" data-key-gp="LT / LB" data-key-pc="E"></kbd></span>
+          <div id="kart-power-slot" class="kart-power-slot">—</div>
+        </div>
       </div>
     </div>
+
+    <!-- Bottom Duel Controls Prompt Bar (Shows button symbols for active device!) -->
+    <div id="duel-controls-bar" class="duel-controls-bar hidden"></div>
 
     <!-- Pointer Lock Resume Overlay (PC FPS/Archery) -->
     <div id="pointer-lock-overlay" class="pointer-lock-overlay hidden">
@@ -412,8 +470,9 @@
         <div class="touch-aux-row">
           <button id="btn-touch-reload" class="touch-btn touch-btn-reload hidden" type="button" aria-label="Recarregar"></button>
           <button id="btn-touch-ads" class="touch-btn touch-btn-ads hidden" type="button" aria-label="Mirar"></button>
+          <button id="btn-touch-power" class="touch-btn touch-btn-power hidden" type="button" aria-label="Poder ou Marcha"></button>
+          <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button" aria-label="Nitro"></button>
         </div>
-        <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button" aria-label="Nitro"></button>
         <button id="btn-touch-primary" class="touch-btn touch-btn-primary" type="button" aria-label="Ação Principal"></button>
       </div>
     </div>
@@ -445,11 +504,98 @@
       <p id="rematch-status" class="rematch-status hidden"></p>
 
       <div class="gameover-actions">
-        <button id="btn-rematch" class="btn btn-primary" type="button">Revanche</button>
-        <button id="btn-back-lobby" class="btn btn-ghost" type="button">Voltar ao Lobby</button>
+        <button id="btn-rematch" class="btn btn-primary" type="button">Revanche <kbd class="key-badge" data-key-gp="A" data-key-pc="ENTER"></kbd></button>
+        <button id="btn-back-lobby" class="btn btn-ghost" type="button">Voltar ao Lobby <kbd class="key-badge" data-key-gp="B" data-key-pc="ESC"></kbd></button>
       </div>
     </div>
   </section>
+
+  <!-- ===================== GLOBAL SETTINGS MODAL (LOBBY & IN-GAME BOARD) ===================== -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card settings-modal-card">
+      <div class="shop-head">
+        <div>
+          <h3 id="settings-modal-title">⚙ Ajustes & Controle</h3>
+          <p class="shop-sub">Disponível no Lobby e durante a partida (bloqueado durante minigames).</p>
+        </div>
+        <button id="btn-close-settings" class="btn btn-ghost btn-xs" type="button">✕</button>
+      </div>
+
+      <div class="settings-sections">
+        <div class="settings-block">
+          <h4 class="settings-block-title">Geral & Áudio</h4>
+          <div class="settings-grid">
+            <label class="field">
+              <span>Apelido</span>
+              <input id="input-nickname" type="text" maxlength="18" placeholder="Jogador" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Volume (<strong id="val-volume">70%</strong>)</span>
+              <input id="input-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+            </label>
+            <label class="field">
+              <span>Sensibilidade Mouse (<strong id="val-mouse-sens">1.0</strong>)</span>
+              <input id="input-mouse-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+            </label>
+            <label class="field">
+              <span>Sensibilidade Touch (<strong id="val-touch-sens">1.2</strong>)</span>
+              <input id="input-touch-sens" type="range" min="0.4" max="2.8" step="0.1" value="1.2" />
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h4 class="settings-block-title">🎮 Controle (Gamepad) — Mira & Zonas Mortas</h4>
+          <div class="settings-grid">
+            <label class="field">
+              <span>Sensibilidade do Controle (<strong id="val-gp-sens">1.2</strong>)</span>
+              <input id="input-gp-sens" type="range" min="0.3" max="3.0" step="0.1" value="1.2" />
+            </label>
+
+            <div class="field">
+              <span>Tipo de Curva de Sensibilidade</span>
+              <div class="curve-type-toggle">
+                <button type="button" class="curve-btn" data-curve="linear">Linear</button>
+                <button type="button" class="curve-btn active" data-curve="exponential">Exponencial</button>
+              </div>
+            </div>
+
+            <label id="field-gp-curve-a" class="field field-wide">
+              <span>Fator Exponencial <strong>a</strong> (<strong id="val-gp-curve-a">+0.45</strong>)</span>
+              <input id="input-gp-curve-a" type="range" min="-1.0" max="1.0" step="0.05" value="0.45" />
+              <div class="range-hints">
+                <span>← a negativo (rápida no centro)</span>
+                <span>0 (linear)</span>
+                <span>a positivo (precisa no centro) →</span>
+              </div>
+            </label>
+
+            <label class="field">
+              <span>Zona Morta Mínima (<strong id="val-gp-dz-min">14%</strong>)</span>
+              <input id="input-gp-dz-min" type="range" min="0.02" max="0.45" step="0.01" value="0.14" />
+            </label>
+
+            <label class="field">
+              <span>Zona Morta Máxima (<strong id="val-gp-dz-max">95%</strong>)</span>
+              <input id="input-gp-dz-max" type="range" min="0.55" max="1.00" step="0.01" value="0.95" />
+            </label>
+          </div>
+
+          <!-- Live SVG Curve Visualizer -->
+          <div class="curve-preview-box">
+            <svg id="gp-curve-svg" viewBox="0 0 180 96" class="curve-svg" aria-label="Gráfico da curva de resposta do analógico">
+              <rect x="14" y="8" width="152" height="74" rx="4" fill="#f6f7f9" stroke="#dfe3ea" stroke-width="1"/>
+              <rect id="gp-dz-min-rect" x="14" y="8" width="21" height="74" fill="rgba(230,57,70,0.12)"/>
+              <rect id="gp-dz-max-rect" x="158" y="8" width="8" height="74" fill="rgba(14,16,20,0.10)"/>
+              <line x1="14" y1="82" x2="166" y2="8" stroke="#cbd5e1" stroke-dasharray="3 3" stroke-width="1"/>
+              <path id="gp-curve-path" d="M 14 82 L 166 8" fill="none" stroke="#e63946" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+            <span class="curve-caption">Curva de resposta ao vivo (eixo X = inclinação do analógico • eixo Y = velocidade da mira)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ===================== SKIN SHOP MODAL (LOBBY ONLY) ===================== -->
   <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">

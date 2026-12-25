@@ -385,64 +385,103 @@
   opacity: 1;
 }
 
-/* Drag Race HUD */
+/* Unified Racing HUD (Kart + Drag Race): Speedometer + Nitro Bar + Gear/Power */
 .hud-drag {
   position: fixed;
-  bottom: 20px;
+  bottom: 42px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
-  width: min(92vw, 560px);
+  width: min(92vw, 520px);
   pointer-events: none;
 }
 
-.drag-cluster {
+.race-cluster {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 10px 14px;
   background: rgba(255, 255, 255, 0.92);
   border: 1.5px solid var(--ink);
   border-radius: var(--radius-sm);
   backdrop-filter: blur(6px);
+  box-shadow: var(--shadow-sm);
 }
 
-.drag-readout {
+.speedo-box {
+  position: relative;
+  width: 84px;
+  height: 54px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.speedo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.speedo-bg {
+  stroke: var(--surface-subtle);
+}
+
+.speedo-fill {
+  stroke: var(--ink);
+  transition: stroke-dashoffset 0.06s linear, stroke 0.15s ease;
+}
+
+.speedo-fill.high-speed {
+  stroke: var(--accent);
+}
+
+.speedo-text {
+  position: relative;
   text-align: center;
-  min-width: 52px;
+  line-height: 1;
+  padding-bottom: 2px;
 }
 
-.drag-gear-label {
+.speedo-text strong {
   display: block;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.speedo-text span {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
   color: var(--ink-muted);
 }
 
-.drag-readout strong {
-  font-family: var(--font-mono);
-  font-size: 2rem;
-  line-height: 1;
+.race-center {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 
 .drag-rpm-wrap {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
 }
 
 .drag-rpm-header {
   display: flex;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
 .drag-rpm-track {
   position: relative;
-  height: 16px;
+  height: 12px;
   background: var(--surface-subtle);
   border: 1px solid var(--ink);
   border-radius: 2px;
@@ -477,29 +516,145 @@
   background: var(--accent);
 }
 
-.drag-shift-feedback {
+/* Nitro Bar (Shared by Kart & Drag) */
+.nitro-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nitro-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.nitro-status-text {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--surface-subtle);
   color: var(--ink-muted);
 }
 
-.drag-nitro-badge {
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 700;
+.nitro-status-text.ready {
   background: var(--ink);
   color: #ffffff;
 }
 
-.drag-nitro-badge.active {
+.nitro-status-text.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.nitro-track {
+  height: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.nitro-fill {
+  height: 100%;
+  background: #f59e0b;
+  transition: width 0.06s linear, background-color 0.15s ease;
+}
+
+.nitro-fill.ready {
+  background: linear-gradient(90deg, #f59e0b, #e63946);
+}
+
+.nitro-fill.active {
   background: var(--accent);
 }
 
-.drag-nitro-badge.used {
-  background: var(--surface-subtle);
+.drag-shift-feedback {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
   color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kart-power-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.kart-power-label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.kart-power-slot {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.kart-power-slot.has-item {
+  background: var(--ink);
+  border-color: var(--accent);
+  color: #ffffff;
+  animation: popIn 0.2s ease both;
+}
+
+.kart-power-slot svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Bottom Duel Controls Prompt Bar */
+.duel-controls-bar {
+  position: fixed;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(14, 16, 20, 0.82);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  pointer-events: none;
+  max-width: 94vw;
+}
+
+.ctrl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ctrl-chip kbd {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
 }
 
 /* Pointer Lock Overlay */
@@ -660,6 +815,22 @@
   color: #ffffff;
   width: 56px;
   height: 56px;
+}
+
+.touch-btn-power {
+  background: rgba(14, 16, 20, 0.82);
+  border-color: #ffffff;
+  color: #ffffff;
+  width: 60px;
+  height: 60px;
+}
+
+.touch-btn-power.has-item {
+  background: #ca8a04;
+  border-color: #fef08a;
+  color: #ffffff;
+  opacity: 1;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
 }
 
 .touch-btn-ads.ads-on {

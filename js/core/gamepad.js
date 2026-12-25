@@ -31,11 +31,27 @@ export const GP_BTN = {
   DPAD_RIGHT: 15,
 };
 
-function applyDeadzone(val, deadzone) {
+function applyDeadzone(val, minDz, maxDz = 0.98) {
   const abs = Math.abs(val);
-  if (abs < deadzone) return 0;
-  const norm = (abs - deadzone) / (1 - deadzone);
-  return Math.sign(val) * Math.min(1, norm);
+  if (abs <= minDz) return 0;
+  const span = Math.max(0.08, maxDz - minDz);
+  const norm = Math.min(1, (abs - minDz) / span);
+  return Math.sign(val) * norm;
+}
+
+/**
+ * Evaluates normalized aim curve magnitude in [0, 1] -> [0, 1].
+ * - curveType === 'linear': y = x
+ * - curveType === 'exponential':
+ *     a >= 0 (slider right): convex curve y = x^(1 + 2.2*a) -> precise near center
+ *     a < 0  (slider left):  concave curve y = x^(1 / (1 + 2.2*|a|)) -> snappy/fast near center
+ */
+export function evalAimResponseCurve(x, curveType = 'exponential', curveA = 0.45) {
+  const t = Math.max(0, Math.min(1, x));
+  if (curveType === 'linear' || Math.abs(curveA) < 0.005) return t;
+  const a = Math.max(-1, Math.min(1, curveA));
+  const exp = a >= 0 ? 1 + 2.2 * a : 1 / (1 + 2.2 * Math.abs(a));
+  return Math.pow(t, exp);
 }
 
 function isBtnPressed(gp, idx) {
@@ -100,9 +116,9 @@ export class GamepadManager {
 
   /**
    * Samples the active gamepad once per frame.
-   * Returns a normalized snapshot with sticks, button edges, and auto-repeating navX/navY.
+   * Accepts optional aimConfig: { deadzoneMin, deadzoneMax, curveType, curveA }.
    */
-  poll(nowMs = performance.now()) {
+  poll(nowMs = performance.now(), aimConfig = null) {
     const gp = this._getActiveGamepad();
     const wasConnected = this.connected;
     this.connected = Boolean(gp);
@@ -149,8 +165,8 @@ export class GamepadManager {
     const rawRX = gp.axes?.[2] || 0;
     const rawRY = gp.axes?.[3] || 0;
 
-    let moveX = applyDeadzone(rawLX, STICK_DEADZONE);
-    let moveZ = applyDeadzone(rawLY, STICK_DEADZONE);
+    let moveX = applyDeadzone(rawLX, STICK_DEADZONE, 0.96);
+    let moveZ = applyDeadzone(rawLY, STICK_DEADZONE, 0.96);
 
     // D-Pad also contributes to moveX / moveZ
     if (curr[GP_BTN.DPAD_LEFT]) moveX = -1;
@@ -158,11 +174,22 @@ export class GamepadManager {
     if (curr[GP_BTN.DPAD_UP]) moveZ = -1;
     if (curr[GP_BTN.DPAD_DOWN]) moveZ = 1;
 
-    // Right stick look with gentle quadratic curve for fine aiming + fast turns
-    const rx = applyDeadzone(rawRX, LOOK_DEADZONE);
-    const ry = applyDeadzone(rawRY, LOOK_DEADZONE);
-    const lookX = Math.sign(rx) * (rx * rx * 0.65 + Math.abs(rx) * 0.35);
-    const lookY = Math.sign(ry) * (ry * ry * 0.65 + Math.abs(ry) * 0.35);
+    // Right stick radial deadzone (min + max) + configurable Linear / Exponential curve
+    const dzMin = aimConfig?.deadzoneMin ?? LOOK_DEADZONE;
+    const dzMax = aimConfig?.deadzoneMax ?? 0.95;
+    const curveType = aimConfig?.curveType ?? 'exponential';
+    const curveA = aimConfig?.curveA ?? 0.45;
+
+    const rMag = Math.hypot(rawRX, rawRY);
+    let lookX = 0;
+    let lookY = 0;
+    if (rMag > dzMin) {
+      const span = Math.max(0.08, dzMax - dzMin);
+      const normMag = Math.min(1, (rMag - dzMin) / span);
+      const curvedMag = evalAimResponseCurve(normMag, curveType, curveA);
+      lookX = (rawRX / rMag) * curvedMag;
+      lookY = (rawRY / rMag) * curvedMag;
+    }
 
     // Discrete navigation direction (D-Pad or Left Stick) with hold-to-repeat
     let dirX = 0;

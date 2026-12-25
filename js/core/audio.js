@@ -92,8 +92,31 @@ export class AudioManager {
     }
   }
 
+  playUiClick() {
+    this._tone({ type: 'sine', freqStart: 640, freqEnd: 460, duration: 0.032, gainPeak: 0.1 });
+  }
+
+  playPiecePickup() {
+    this._tone({ type: 'triangle', freqStart: 420, freqEnd: 560, duration: 0.04, gainPeak: 0.12 });
+  }
+
   playMove() {
-    this._tone({ type: 'triangle', freqStart: 300, freqEnd: 170, duration: 0.06, gainPeak: 0.18 });
+    // Crisp woody chess piece thock
+    this._noise({ duration: 0.032, gainPeak: 0.18, filterFreq: 950 });
+    this._tone({ type: 'triangle', freqStart: 270, freqEnd: 135, duration: 0.065, gainPeak: 0.22 });
+    this._tone({ type: 'sine', freqStart: 540, freqEnd: 320, duration: 0.025, gainPeak: 0.08, delay: 0.008 });
+  }
+
+  playCapture() {
+    // Punchy capture snap
+    this._noise({ duration: 0.055, gainPeak: 0.26, filterFreq: 1350 });
+    this._tone({ type: 'triangle', freqStart: 360, freqEnd: 110, duration: 0.09, gainPeak: 0.26 });
+    this._tone({ type: 'sine', freqStart: 680, freqEnd: 440, duration: 0.05, gainPeak: 0.14, delay: 0.02 });
+  }
+
+  playCheck() {
+    this._tone({ type: 'triangle', freqStart: 660, freqEnd: 660, duration: 0.08, gainPeak: 0.2, delay: 0 });
+    this._tone({ type: 'triangle', freqStart: 880, freqEnd: 880, duration: 0.12, gainPeak: 0.22, delay: 0.085 });
   }
 
   playRouletteTick() {

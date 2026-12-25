@@ -140,7 +140,7 @@ document.getElementById('btn-landscape-dismiss')?.addEventListener('click', () =
   updateLandscapePrompt();
 });
 
-// Hide floating LOG button during minigames (ROULETTE & DUEL)
+// Hide floating LOG button & block Settings Modal during minigames (ROULETTE & DUEL)
 fsm.onChange((nextPhase) => {
   const inMinigame = nextPhase === PHASES.DUEL || nextPhase === PHASES.ROULETTE;
   consoleFabEl?.classList.toggle('hidden', inMinigame);
@@ -148,6 +148,8 @@ fsm.onChange((nextPhase) => {
     debugConsole.close();
   }
   shop.setLocked(nextPhase !== PHASES.LOBBY);
+  lobby.setSettingsLocked(inMinigame);
+  if (typeof refreshKeyBadges === 'function') refreshKeyBadges();
 });
 
 // ---- Session State ----
@@ -163,6 +165,7 @@ const session = {
   matchStartedAt: 0,
   coinsEarnedThisMatch: 0,
   matchRules: {
+    gameMode: prefs.gameMode || 'party', // 'classic' | 'party'
     enabledMinigames: [...prefs.enabledMinigames],
     selectionMode: prefs.selectionMode || 'random',
   },
@@ -183,6 +186,7 @@ const session = {
 // ---- Board DOM Refs ----
 const boardEl = document.getElementById('chess-board');
 const boardRoomCodeEl = document.getElementById('board-room-code');
+const boardModeBadgeEl = document.getElementById('board-mode-badge');
 const boardConnStatusEl = document.getElementById('board-conn-status');
 const boardPingEl = document.getElementById('board-ping');
 const localNameEl = document.getElementById('local-name');
@@ -194,6 +198,8 @@ const opponentDuelsEl = document.getElementById('opponent-duels');
 const localBarEl = document.getElementById('local-bar');
 const opponentBarEl = document.getElementById('opponent-bar');
 const turnIndicatorEl = document.getElementById('turn-indicator');
+const boardHintEl = document.getElementById('board-hint');
+const boardLegendEl = document.getElementById('board-controls-legend');
 const disconnectModal = document.getElementById('disconnect-modal');
 const disconnectMsgEl = document.getElementById('disconnect-message');
 
@@ -316,6 +322,7 @@ document.getElementById('btn-hreplay-last')?.addEventListener('click', () => {
 
 // ---- Lobby View ----
 const lobby = new LobbyView({
+  audio,
   onCreateRoom: () => {
     audio.unlock();
     const curPrefs = storage.getPreferences();
@@ -324,19 +331,29 @@ const lobby = new LobbyView({
     session.role = 'host';
     session.localColor = 'w';
     session.matchRules = {
+      gameMode: curPrefs.gameMode || 'party',
       enabledMinigames: [...curPrefs.enabledMinigames],
       selectionMode: curPrefs.selectionMode || 'random',
     };
     session.skins.w = sanitizeEquippedSkins(mySkins);
     session.skins.b = { ...DEFAULT_EQUIPPED_SKINS };
 
-    const code = network.createRoom(curPrefs.nickname, {
-      equippedSkins: session.skins.w,
-      matchRules: session.matchRules,
-    });
+    const code = network.createRoom(
+      curPrefs.nickname,
+      {
+        equippedSkins: session.skins.w,
+        matchRules: session.matchRules,
+      },
+      { forceRelay: Boolean(curPrefs.forceRelay) }
+    );
     session.roomCode = code;
     shop.setLocked(true); // Skins locked once room is created!
-    lobby.showWaiting(code, 'Compartilhe o código ou link. Aguardando oponente...');
+    lobby.showWaiting(
+      code,
+      curPrefs.forceRelay
+        ? 'Sala criada (Modo Relay Wi-Fi). Compartilhe o código ou link...'
+        : 'Compartilhe o código ou link. Aguardando oponente...'
+    );
   },
   onJoinRoom: (code) => {
     audio.unlock();
@@ -349,12 +366,20 @@ const lobby = new LobbyView({
     session.skins.w = { ...DEFAULT_EQUIPPED_SKINS };
 
     try {
-      const clean = network.joinRoom(code, curPrefs.nickname, {
-        equippedSkins: session.skins.b,
-      });
+      const clean = network.joinRoom(
+        code,
+        curPrefs.nickname,
+        {
+          equippedSkins: session.skins.b,
+        },
+        { forceRelay: Boolean(curPrefs.forceRelay) }
+      );
       session.roomCode = clean;
       shop.setLocked(true); // Skins locked once joining a room!
-      lobby.showWaiting(clean, 'Conectando à sala via WebRTC...');
+      lobby.showWaiting(
+        clean,
+        curPrefs.forceRelay ? 'Conectando via servidor Relay (TURN)...' : 'Conectando à sala via WebRTC...'
+      );
     } catch (err) {
       showBanner(err.message || 'Erro ao entrar na sala.');
     }
@@ -371,6 +396,7 @@ const lobby = new LobbyView({
     session.roomCode = 'SOLO';
     session.opponentName = `Bot (${BOT_DIFFICULTIES[diff].label})`;
     session.matchRules = {
+      gameMode: curPrefs.gameMode || 'party',
       enabledMinigames: [...curPrefs.enabledMinigames],
       selectionMode: curPrefs.selectionMode || 'random',
     };
@@ -406,14 +432,16 @@ if (urlSala) {
   lobby.prefillRoomCode(urlSala);
 }
 
-// ---- Board View ----
+// ---- Board View (with Drag & Drop + Glide Animations!) ----
 const boardView = new BoardView(boardEl, {
   onSquareClick: handleBoardSquareClick,
+  onDragStart: handleBoardDragStart,
+  onDropMove: handleBoardDropMove,
 });
 
 function updateBoardSoundButton(enabled) {
   const btn = document.getElementById('btn-board-sound');
-  if (btn) btn.textContent = enabled ? 'Som: ON' : 'Som: OFF';
+  if (btn) btn.textContent = enabled ? '🔊' : '🔇';
 }
 updateBoardSoundButton(prefs.soundEnabled);
 
@@ -588,19 +616,38 @@ function maybeScheduleBotChessMove() {
   }, 650);
 }
 
+function isClassicMode() {
+  return session.matchRules?.gameMode === 'classic';
+}
+
 function renderBoardChrome() {
   const localPrefs = storage.getPreferences();
   const isWhite = session.localColor === 'w';
+  const classic = isClassicMode();
   if (localNameEl) localNameEl.textContent = `${localPrefs.nickname} (${isWhite ? 'Brancas' : 'Pretas'})`;
   if (opponentNameEl) opponentNameEl.textContent = `${session.opponentName} (${isWhite ? 'Pretas' : 'Brancas'})`;
+
+  if (boardModeBadgeEl) {
+    boardModeBadgeEl.textContent = classic ? 'CLÁSSICO' : 'FESTA';
+    boardModeBadgeEl.classList.toggle('classic', classic);
+  }
+  if (boardHintEl) {
+    boardHintEl.textContent = classic
+      ? 'Modo Clássico • Clique ou arraste peças para jogar'
+      : 'Modo Festa • Clique ou arraste • Casas vermelhas disparam duelo';
+  }
 
   if (localDotEl) localDotEl.className = `piece-dot ${isWhite ? 'white' : 'black'}`;
   if (opponentDotEl) opponentDotEl.className = `piece-dot ${isWhite ? 'black' : 'white'}`;
 
   const localWins = isWhite ? session.stats.whiteDuelWins : session.stats.blackDuelWins;
   const oppWins = isWhite ? session.stats.blackDuelWins : session.stats.whiteDuelWins;
-  if (localDuelsEl) localDuelsEl.textContent = `${localWins} ${localWins === 1 ? 'duelo' : 'duelos'}`;
-  if (opponentDuelsEl) opponentDuelsEl.textContent = `${oppWins} ${oppWins === 1 ? 'duelo' : 'duelos'}`;
+  if (localDuelsEl) {
+    localDuelsEl.textContent = classic ? 'Clássico' : `${localWins} ${localWins === 1 ? 'duelo' : 'duelos'}`;
+  }
+  if (opponentDuelsEl) {
+    opponentDuelsEl.textContent = classic ? 'Clássico' : `${oppWins} ${oppWins === 1 ? 'duelo' : 'duelos'}`;
+  }
 
   const turn = chess.getTurn();
   const myTurn = turn === session.localColor;
@@ -627,12 +674,50 @@ function renderBoardChrome() {
   renderMoveHistoryPanel();
 }
 
-// ---- Chess Board Interaction ----
+// ---- Chess Board Interaction (Click + Drag & Drop) ----
+function executeLocalBoardMove(fromSq, toSq, { skipGlide = false } = {}) {
+  const moveCheck = chess.inspectMove(fromSq, toSq, 'q');
+  boardView.clearSelection();
+  if (!moveCheck.valid) {
+    renderBoardChrome();
+    return;
+  }
+
+  if (session.role === 'host') {
+    handleHostAuthoritativeMove(fromSq, toSq, 'q', { skipGlide });
+  } else {
+    session.awaitingMoveConfirmation = true;
+    network.send('chess_move', { from: fromSq, to: toSq, promotion: 'q' });
+    renderBoardChrome();
+  }
+}
+
+function handleBoardDragStart(sq) {
+  if (fsm.getPhase() !== PHASES.BOARD) return false;
+  if (isViewingHistory() || session.awaitingMoveConfirmation) return false;
+  if (chess.getTurn() !== session.localColor) return false;
+
+  const piece = chess.getPiece(sq);
+  if (!piece || piece.color !== session.localColor) return false;
+
+  const legalMoves = chess.getLegalMovesFrom(sq);
+  boardView.setSelection(sq, legalMoves);
+  audio.playPiecePickup();
+  renderBoardChrome();
+  return true;
+}
+
+function handleBoardDropMove(fromSq, toSq) {
+  if (fsm.getPhase() !== PHASES.BOARD) return;
+  executeLocalBoardMove(fromSq, toSq, { skipGlide: true });
+}
+
 function handleBoardSquareClick(sq) {
   if (fsm.getPhase() !== PHASES.BOARD) return;
   if (isViewingHistory()) {
     // Jump back to live board on click
     setReplayIndex(session.moveLog.length - 1);
+    audio.playUiClick();
     return;
   }
   if (session.awaitingMoveConfirmation) return;
@@ -641,20 +726,7 @@ function handleBoardSquareClick(sq) {
   const selected = boardView.selectedSquare;
 
   if (selected && boardView.legalTargets.has(sq)) {
-    const moveCheck = chess.inspectMove(selected, sq, 'q');
-    boardView.clearSelection();
-    if (!moveCheck.valid) {
-      renderBoardChrome();
-      return;
-    }
-
-    if (session.role === 'host') {
-      handleHostAuthoritativeMove(selected, sq, 'q');
-    } else {
-      session.awaitingMoveConfirmation = true;
-      network.send('chess_move', { from: selected, to: sq, promotion: 'q' });
-      renderBoardChrome();
-    }
+    executeLocalBoardMove(selected, sq, { skipGlide: false });
     return;
   }
 
@@ -662,9 +734,11 @@ function handleBoardSquareClick(sq) {
   if (piece && piece.color === session.localColor) {
     if (selected === sq) {
       boardView.clearSelection();
+      audio.playUiClick();
     } else {
       const legalMoves = chess.getLegalMovesFrom(sq);
       boardView.setSelection(sq, legalMoves);
+      audio.playPiecePickup();
     }
   } else {
     boardView.clearSelection();
@@ -797,7 +871,7 @@ function hostLaunchDuel(pending, forcedMinigameId = null) {
   beginRouletteAndDuel(payload);
 }
 
-function handleHostAuthoritativeMove(from, to, promotion = 'q') {
+function handleHostAuthoritativeMove(from, to, promotion = 'q', { skipGlide = false } = {}) {
   const check = chess.inspectMove(from, to, promotion);
   if (!check.valid) {
     network.send('chess_move', {
@@ -809,32 +883,48 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q') {
     return;
   }
 
-  if (check.isCapture) {
+  const classic = isClassicMode();
+  const movedPieceType = check.move?.promotion || check.move?.piece || 'p';
+  const movedPieceColor = check.move?.color || chess.getTurn();
+
+  // In PARTY mode, captures trigger a minigame duel! In CLASSIC mode, captures apply directly!
+  if (check.isCapture && !classic) {
     const pending = chess.setPendingCapture(from, to, promotion);
     hostInitiateDuelSelection(pending);
     return;
   }
 
-  // Simple non-capture move
   const sanNotation = check.move?.san || `${from}→${to}`;
   const res = chess.applySimpleMove(from, to, promotion);
   if (!res.ok) return;
 
+  const holdForCheckmateDuel = !classic && Boolean(res.possibleCheckmate);
+
   recordMoveSnapshot(sanNotation, res.fen, res.lastMove, false);
-  audio.playMove();
+  if (chess.inCheck()) audio.playCheck();
+  else if (check.isCapture) audio.playCapture();
+  else audio.playMove();
+
   if (!session.isBotMode) {
     network.send('chess_move', {
       accepted: true,
       fen: res.fen,
       lastMove: res.lastMove,
       notation: sanNotation,
-      holdGameOver: Boolean(res.possibleCheckmate),
+      wasCapture: Boolean(check.isCapture),
+      movedPiece: { type: movedPieceType, color: movedPieceColor },
+      holdGameOver: holdForCheckmateDuel,
     });
   }
 
   renderBoardChrome();
+  if (!skipGlide && !isViewingHistory()) {
+    boardView.animateMove(from, to, movedPieceType, movedPieceColor);
+  } else if (skipGlide) {
+    boardView.triggerLandingPop(to);
+  }
 
-  if (res.possibleCheckmate) {
+  if (holdForCheckmateDuel) {
     setTimeout(() => {
       if (fsm.getPhase() === PHASES.BOARD) {
         hostLaunchDuel(res.possibleCheckmate, 'fps_hitscan');
@@ -1190,6 +1280,13 @@ network.on('peer_connected', () => {
   startNewMatch();
 });
 
+network.on('status_update', ({ message }) => {
+  if (fsm.getPhase() === PHASES.LOBBY && message) {
+    lobby.setWaitingMessage(message);
+    lobby.setStatus('Reconectando (Relay)', 'waiting');
+  }
+});
+
 network.on('join_timeout', ({ message }) => {
   if (fsm.getPhase() === PHASES.LOBBY) {
     lobby.setWaitingMessage(message);
@@ -1227,9 +1324,10 @@ network.on('handshake', (data) => {
   if (data.equippedSkins && typeof data.equippedSkins === 'object') {
     session.skins[oppColor] = sanitizeEquippedSkins(data.equippedSkins);
   }
-  // Guest adopts Host's pre-match minigame rules
+  // Guest adopts Host's pre-match rules (Classic vs Party + minigames)
   if (session.role === 'guest' && data.matchRules && typeof data.matchRules === 'object') {
     session.matchRules = {
+      gameMode: data.matchRules.gameMode === 'classic' ? 'classic' : 'party',
       enabledMinigames: Array.isArray(data.matchRules.enabledMinigames)
         ? data.matchRules.enabledMinigames
         : [...CONFIG.ACTIVE_MINIGAMES],
@@ -1259,8 +1357,14 @@ network.on('chess_move', (data) => {
         chess.loadFen(data.fen, data.lastMove || null);
         chess.movesCount += 1;
         recordMoveSnapshot(data.notation || '', data.fen, data.lastMove || null, false);
-        audio.playMove();
+        if (chess.inCheck()) audio.playCheck();
+        else if (data.wasCapture) audio.playCapture();
+        else audio.playMove();
         renderBoardChrome();
+        if (data.lastMove?.from && data.lastMove?.to && !isViewingHistory()) {
+          const mp = data.movedPiece || chess.getPiece(data.lastMove.to);
+          if (mp) boardView.animateMove(data.lastMove.from, data.lastMove.to, mp.type, mp.color);
+        }
         if (!data.holdGameOver) {
           const over = chess.getGameOverState();
           if (over.over) endMatch(over.winner, over.reason);
@@ -1353,12 +1457,82 @@ if (missingCaps.length > 0) {
   showBanner(`Seu navegador não suporta recursos obrigatórios: ${missingCaps.join(', ')}.`);
 }
 
+// ---- Adaptive Button Badges across Board, Menus & Minigames ----
+function refreshKeyBadges() {
+  const gpOn = gamepad.connected;
+  const isTouchOnly = input.isTouchDevice && !gpOn;
+  document.querySelectorAll('.key-badge').forEach((el) => {
+    if (isTouchOnly) {
+      el.textContent = '';
+    } else {
+      el.textContent = gpOn ? (el.dataset.keyGp || '') : (el.dataset.keyPc || '');
+    }
+  });
+
+  if (boardLegendEl) {
+    if (gpOn) {
+      boardLegendEl.innerHTML = [
+        ['D-Pad / LS', 'Mover cursor'],
+        ['A / RT', 'Selecionar / Mover'],
+        ['B', 'Cancelar'],
+        ['LB / RB', 'Rever lances'],
+        ['START', 'Ajustes'],
+      ]
+        .map(([k, lbl]) => `<span class="legend-chip"><kbd class="key-badge">${k}</kbd> ${lbl}</span>`)
+        .join('');
+    } else if (input.isTouchDevice) {
+      boardLegendEl.innerHTML = [
+        ['Toque', 'Selecionar'],
+        ['Arrastar', 'Mover peça'],
+        ['⚙', 'Ajustes'],
+      ]
+        .map(([k, lbl]) => `<span class="legend-chip"><kbd class="key-badge">${k}</kbd> ${lbl}</span>`)
+        .join('');
+    } else {
+      boardLegendEl.innerHTML = [
+        ['Clique / Arrastar', 'Mover'],
+        ['← / →', 'Rever lances'],
+        ['ESC', 'Ao vivo / Fechar'],
+      ]
+        .map(([k, lbl]) => `<span class="legend-chip"><kbd class="key-badge">${k}</kbd> ${lbl}</span>`)
+        .join('');
+    }
+  }
+  hud.refreshControlsBar();
+}
+
+refreshKeyBadges();
+
+// Keyboard shortcuts on Board & Game Over
+window.addEventListener('keydown', (e) => {
+  const phase = fsm.getPhase();
+  if (e.code === 'Escape' && lobby.isSettingsOpen()) {
+    lobby.closeSettings();
+    return;
+  }
+  if (phase === PHASES.BOARD && !lobby.isSettingsOpen()) {
+    if (e.code === 'ArrowLeft') setReplayIndex(session.replayIndex - 1);
+    else if (e.code === 'ArrowRight') setReplayIndex(session.replayIndex + 1);
+    else if (e.code === 'Escape') {
+      if (isViewingHistory()) setReplayIndex(session.moveLog.length - 1);
+      else if (boardView.selectedSquare) {
+        boardView.clearSelection();
+        renderBoardChrome();
+      }
+    }
+  } else if (phase === PHASES.GAME_OVER) {
+    if (e.code === 'Enter') document.getElementById('btn-rematch')?.click();
+    else if (e.code === 'Escape') document.getElementById('btn-back-lobby')?.click();
+  }
+});
+
 // ---- Global Gamepad UI Loop (Chessboard, Roulette/Voting, Game Over) ----
 let rouletteGpIdx = 0;
 
 gamepad.onConnectionChange((connected) => {
+  refreshKeyBadges();
   if (connected) {
-    showBanner('Controle Gamepad conectado! Use D-Pad/Analógico + A/RT no tabuleiro e nos minigames.');
+    showBanner('Controle Gamepad conectado! Símbolos dos botões atualizados para controle.');
     if (fsm.getPhase() === PHASES.BOARD) {
       boardView.getGamepadCursorSquare();
     }
@@ -1377,6 +1551,15 @@ function pollGamepadUi(now) {
   if (!gp.connected) return;
 
   if (phase === PHASES.BOARD) {
+    if (gp.justPressed(GP_BTN.START)) {
+      if (lobby.isSettingsOpen()) lobby.closeSettings();
+      else lobby.openSettings();
+      return;
+    }
+    if (lobby.isSettingsOpen()) {
+      if (gp.justPressed(GP_BTN.B)) lobby.closeSettings();
+      return;
+    }
     if (gp.navX !== 0 || gp.navY !== 0) {
       audio.unlock();
       boardView.moveGamepadCursor(gp.navX, gp.navY);
