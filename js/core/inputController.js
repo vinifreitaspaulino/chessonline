@@ -122,6 +122,7 @@ export class InputController {
       'touchstart',
       (e) => {
         if (!this.active || this.mode !== 'fps_hitscan') return;
+        const rect = this.touchLeftZone.getBoundingClientRect();
         for (const t of e.changedTouches) {
           if (this._joyTouchId === null) {
             this._joyTouchId = t.identifier;
@@ -129,6 +130,13 @@ export class InputController {
             this._joyOriginY = t.clientY;
             this._joyMoveX = 0;
             this._joyMoveZ = 0;
+            if (this.joyBase) {
+              const localX = Math.max(56, Math.min(rect.width - 56, t.clientX - rect.left));
+              const localY = Math.max(56, Math.min(rect.height - 56, t.clientY - rect.top));
+              this.joyBase.style.left = `${localX - 56}px`;
+              this.joyBase.style.top = `${localY - 56}px`;
+              this.joyBase.style.bottom = 'auto';
+            }
             if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
           }
         }
@@ -142,7 +150,7 @@ export class InputController {
         if (!this.active || this.mode !== 'fps_hitscan' || this._joyTouchId === null) return;
         for (const t of e.changedTouches) {
           if (t.identifier === this._joyTouchId) {
-            const maxR = 44;
+            const maxR = 46;
             const dx = t.clientX - this._joyOriginX;
             const dy = t.clientY - this._joyOriginY;
             const dist = Math.hypot(dx, dy);
@@ -201,8 +209,8 @@ export class InputController {
             const dy = t.clientY - this._lookLastY;
             this._lookLastX = t.clientX;
             this._lookLastY = t.clientY;
-            this.lookDeltaX += dx * 0.0055 * sens;
-            this.lookDeltaY += dy * 0.0045 * sens;
+            this.lookDeltaX += dx * 0.0052 * sens;
+            this.lookDeltaY += dy * 0.0042 * sens;
           }
         }
       },
@@ -219,7 +227,67 @@ export class InputController {
     this.touchRightZone?.addEventListener('touchend', endLook, { passive: true });
     this.touchRightZone?.addEventListener('touchcancel', endLook, { passive: true });
 
-    // Primary touch button (ATIRAR / MARCHA)
+    // Primary touch button (ATIRAR / MARCHA) — supports aim-while-firing drag in FPS!
+    this._fireTouchId = null;
+    this._fireLastX = 0;
+    this._fireLastY = 0;
+
+    if (this.btnTouchPrimary) {
+      this.btnTouchPrimary.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          this._touchPrimaryHeld = true;
+          this._primaryQueued = true;
+          const t = e.changedTouches[0];
+          if (t && this.mode === 'fps_hitscan') {
+            this._fireTouchId = t.identifier;
+            this._fireLastX = t.clientX;
+            this._fireLastY = t.clientY;
+          }
+        },
+        { passive: false }
+      );
+      this.btnTouchPrimary.addEventListener(
+        'touchmove',
+        (e) => {
+          if (!this.active || this.mode !== 'fps_hitscan' || this._fireTouchId === null) return;
+          e.preventDefault();
+          const sens = this.getPreferences().touchSensitivity ?? 1.2;
+          for (const t of e.changedTouches) {
+            if (t.identifier === this._fireTouchId) {
+              const dx = t.clientX - this._fireLastX;
+              const dy = t.clientY - this._fireLastY;
+              this._fireLastX = t.clientX;
+              this._fireLastY = t.clientY;
+              this.lookDeltaX += dx * 0.0048 * sens;
+              this.lookDeltaY += dy * 0.0038 * sens;
+            }
+          }
+        },
+        { passive: false }
+      );
+      const endPrimary = (e) => {
+        e.preventDefault?.();
+        this._touchPrimaryHeld = false;
+        this._fireTouchId = null;
+      };
+      this.btnTouchPrimary.addEventListener('touchend', endPrimary, { passive: false });
+      this.btnTouchPrimary.addEventListener('touchcancel', endPrimary, { passive: true });
+      this.btnTouchPrimary.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        this._touchPrimaryHeld = true;
+        this._primaryQueued = true;
+      });
+      this.btnTouchPrimary.addEventListener('mouseup', () => {
+        this._touchPrimaryHeld = false;
+      });
+      this.btnTouchPrimary.addEventListener('mouseleave', () => {
+        this._touchPrimaryHeld = false;
+      });
+    }
+
+    // Secondary / Steer buttons
     const bindHoldBtn = (el, onDown, onUp) => {
       if (!el) return;
       el.addEventListener(
@@ -246,17 +314,6 @@ export class InputController {
       el.addEventListener('mouseup', onUp);
       el.addEventListener('mouseleave', onUp);
     };
-
-    bindHoldBtn(
-      this.btnTouchPrimary,
-      () => {
-        this._touchPrimaryHeld = true;
-        this._primaryQueued = true;
-      },
-      () => {
-        this._touchPrimaryHeld = false;
-      }
-    );
 
     bindHoldBtn(
       this.btnTouchSecondary,

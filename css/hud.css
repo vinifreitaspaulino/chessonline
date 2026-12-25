@@ -609,3 +609,97 @@
     text-align: center;
   }
 }
+
+/* Mobile Portrait -> Landscape Suggestion Bar */
+.landscape-prompt {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 98;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Duel Fullscreen Button */
+.duel-fs-btn {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 39;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* Weapon Badge in FPS HUD */
+.hud-weapon-badge {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  background: rgba(14, 16, 20, 0.85);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* Landscape Mobile Ergonomics */
+@media (orientation: landscape) and (max-height: 520px) {
+  .duel-hud-top {
+    top: 6px;
+    padding: 6px 12px;
+    width: min(76vw, 560px);
+  }
+  .hud-center-timer strong {
+    font-size: 1.1rem;
+  }
+  .touch-action-buttons {
+    right: 24px;
+    bottom: 20px;
+  }
+  .touch-btn-primary {
+    width: 84px;
+    height: 84px;
+    font-size: 0.82rem;
+  }
+  .hud-weapon-badge {
+    bottom: 8px;
+  }
+  .board-layout {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 6px 12px;
+  }
+  .board-stage {
+    width: min(78dvh, 420px);
+    height: min(78dvh, 420px);
+  }
+  .player-bar,
+  .board-status-bar {
+    max-width: 240px;
+  }
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Chess FPS P2P (Arena Branca) — Xadrez multiplayer peer-to-peer onde cada captura se transforma em um duelo 3D relâmpago." />
   <title>CHESS // ARENA BRANCA — Chess FPS P2P</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230e1014'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23ffffff'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -27,6 +28,13 @@
   </script>
 </head>
 <body>
+  <!-- Mobile Portrait Landscape Prompt (dismissible) -->
+  <div id="landscape-prompt" class="landscape-prompt hidden" role="status">
+    <span>Modo horizontal recomendado</span>
+    <button id="btn-landscape-fullscreen" class="btn btn-primary btn-xs" type="button">⛶ Tela Cheia Horizontal</button>
+    <button id="btn-landscape-dismiss" class="btn-icon" type="button" aria-label="Fechar">✕</button>
+  </div>
+
   <!-- Fallback / System Alert Banner -->
   <div id="system-banner" class="system-banner hidden" role="alert">
     <span id="system-banner-text"></span>
@@ -45,6 +53,7 @@
           </div>
         </div>
         <div class="header-actions">
+          <button id="btn-fullscreen-lobby" class="btn btn-ghost btn-sm" type="button" title="Tela cheia">⛶ Tela Cheia</button>
           <button id="btn-sound-toggle" class="btn btn-ghost btn-sm" type="button" title="Alternar áudio">
             <span id="sound-toggle-label">Som: ON</span>
           </button>
@@ -154,6 +163,7 @@
         <span id="board-ping" class="ping-tag">-- ms</span>
       </div>
       <div class="topbar-right">
+        <button id="btn-fullscreen-board" class="btn btn-ghost btn-xs" type="button" title="Tela cheia">⛶</button>
         <button id="btn-board-sound" class="btn btn-ghost btn-xs" type="button">Som</button>
         <button id="btn-resign" class="btn btn-danger-outline btn-xs" type="button">Desistir</button>
       </div>
@@ -190,14 +200,14 @@
   <!-- ===================== SCREEN 3: ROULETTE ===================== -->
   <section id="screen-roulette" class="screen overlay-screen" aria-label="Sorteio de Minigame">
     <div class="roulette-card">
-      <span class="roulette-kicker">CAPTURA INTERCEPTADA</span>
+      <span id="roulette-kicker" class="roulette-kicker">CAPTURA INTERCEPTADA</span>
       <h2 id="roulette-matchup">DUELO 3D</h2>
 
       <div id="roulette-slots" class="roulette-slots">
         <div class="roulette-slot" data-minigame="fps_hitscan">
           <span class="slot-tag">01</span>
           <strong>TIRO NORMAL</strong>
-          <small>Arena FPS Hitscan • 100 HP</small>
+          <small>Arena FPS • Arma por Peça</small>
         </div>
         <div class="roulette-slot" data-minigame="drag_race">
           <span class="slot-tag">02</span>
@@ -236,12 +246,15 @@
       </div>
     </div>
 
+    <button id="btn-fullscreen-duel" class="duel-fs-btn" type="button" title="Tela cheia">⛶</button>
+
     <!-- Countdown / Duel Banner -->
     <div id="hud-countdown" class="hud-countdown hidden">3</div>
     <div id="hud-banner" class="hud-banner hidden"></div>
 
-    <!-- FPS Crosshair & Hitmarker -->
+    <!-- FPS Crosshair, Weapon Badge & Hitmarker -->
     <div id="hud-fps" class="hud-fps hidden">
+      <div id="hud-weapon-badge" class="hud-weapon-badge">PEÃO • PISTOLA</div>
       <div class="crosshair" aria-hidden="true">
         <span class="ch-h"></span>
         <span class="ch-v"></span>

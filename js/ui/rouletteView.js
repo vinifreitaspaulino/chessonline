@@ -3,6 +3,7 @@
  */
 
 import { CONFIG } from '../config.js';
+import { getWeaponForPiece } from '../arena/weapons.js';
 
 const PIECE_NAMES = {
   p: 'Peão',
@@ -16,6 +17,7 @@ const PIECE_NAMES = {
 export class RouletteView {
   constructor(audio) {
     this.audio = audio;
+    this.kickerEl = document.getElementById('roulette-kicker');
     this.matchupEl = document.getElementById('roulette-matchup');
     this.slotsEl = document.getElementById('roulette-slots');
     this.tipEl = document.getElementById('roulette-controls-tip');
@@ -33,11 +35,23 @@ export class RouletteView {
     const slots = Array.from(this.slotsEl?.querySelectorAll('.roulette-slot') || []);
     slots.forEach((el) => el.classList.remove('active-highlight', 'winner-highlight'));
 
+    const kind = pendingCapture?.kind || 'capture';
+    if (this.kickerEl) {
+      if (kind === 'checkmate_duel') {
+        this.kickerEl.textContent = 'XEQUE-MATE POSSÍVEL — O REI PODE VENCER!';
+      } else if (kind === 'king_survival') {
+        this.kickerEl.textContent = 'REI EXPOSTO — DUELO DE SOBREVIVÊNCIA!';
+      } else {
+        this.kickerEl.textContent = 'CAPTURA INTERCEPTADA';
+      }
+    }
+
     if (this.matchupEl && pendingCapture) {
       const atk = PIECE_NAMES[pendingCapture.attackerPiece] || 'Peça';
       const def = PIECE_NAMES[pendingCapture.defenderPiece] || 'Peça';
-      const atkSide = pendingCapture.attackerColor === 'w' ? 'Brancas' : 'Pretas';
-      this.matchupEl.textContent = `${atk} (${atkSide}) × ${def}`;
+      const atkW = getWeaponForPiece(pendingCapture.attackerPiece).name;
+      const defW = getWeaponForPiece(pendingCapture.defenderPiece).name;
+      this.matchupEl.textContent = `${atk} (${atkW}) × ${def} (${defW})`;
     }
 
     if (this.tipEl) {

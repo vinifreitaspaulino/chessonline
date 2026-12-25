@@ -183,3 +183,155 @@ export function createDragCar(color, mats) {
 
   return { root: car, flame };
 }
+
+/**
+ * Minimalist architectural white/red archway for the larger FPS arena.
+ */
+export function createArchway(x, z, span, height, mats) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const postW = 1.1;
+
+  const left = new THREE.Mesh(new THREE.BoxGeometry(postW, height, postW), mats.pillar);
+  left.position.set(-span / 2, height / 2, 0);
+  left.castShadow = true;
+  left.receiveShadow = true;
+  left.userData.isCover = true;
+
+  const right = new THREE.Mesh(new THREE.BoxGeometry(postW, height, postW), mats.pillar);
+  right.position.set(span / 2, height / 2, 0);
+  right.castShadow = true;
+  right.receiveShadow = true;
+  right.userData.isCover = true;
+
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span + postW, 0.85, postW + 0.1), mats.pillar);
+  beam.position.set(0, height + 0.42, 0);
+  beam.castShadow = true;
+  beam.userData.isCover = true;
+
+  const accent = new THREE.Mesh(new THREE.BoxGeometry(span + postW + 0.1, 0.16, postW + 0.18), mats.accentRed);
+  accent.position.set(0, height + 0.05, 0);
+
+  group.add(left, right, beam, accent);
+  return {
+    group,
+    boxes: [
+      { minX: x - span / 2 - postW / 2, maxX: x - span / 2 + postW / 2, minZ: z - postW / 2, maxZ: z + postW / 2 },
+      { minX: x + span / 2 - postW / 2, maxX: x + span / 2 + postW / 2, minZ: z - postW / 2, maxZ: z + postW / 2 },
+    ],
+  };
+}
+
+/**
+ * Low waist/chest-height tactical wall with red accent trim.
+ */
+export function createLowCover(x, z, width, depth, mats) {
+  const height = 1.45;
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mats.pillar);
+  wall.position.y = height / 2;
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  wall.userData.isCover = true;
+
+  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.12, depth + 0.04), mats.accentRed);
+  topTrim.position.y = height + 0.04;
+
+  group.add(wall, topTrim);
+  return {
+    group,
+    box: { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 },
+  };
+}
+
+/**
+ * Builds a distinct first-person 3D weapon viewmodel for each chess piece.
+ */
+export function createWeaponViewmodel(pieceType, color, mats) {
+  const g = new THREE.Group();
+  const mainMat = color === 'w' ? mats.whitePlayer : mats.blackPlayer;
+  const darkMat = mats.pillarEdge;
+  const redMat = mats.accentRed;
+
+  if (pieceType === 'k') {
+    // Royal Energy Greatsword
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.22, 8), darkMat);
+    handle.position.set(0, -0.08, 0);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.05), redMat);
+    guard.position.set(0, 0.04, 0);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.02), mainMat);
+    blade.position.set(0, 0.42, 0);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.7, 0.026), redMat);
+    edge.position.set(0, 0.42, -0.01);
+    g.add(handle, guard, blade, edge);
+    g.position.set(0.36, -0.32, -0.52);
+    g.rotation.set(-0.35, 0.18, 0.18);
+    return g;
+  }
+
+  if (pieceType === 'b') {
+    // Sniper Rifle with Scope
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.62), mainMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.56, 8), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.03, -0.52);
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.26, 10), redMat);
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, 0.1, -0.08);
+    g.add(body, barrel, scope);
+    g.position.set(0.28, -0.24, -0.52);
+    return g;
+  }
+
+  if (pieceType === 'r') {
+    // Heavy Twin-Barrel Shotgun
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.48), mainMat);
+    const barrelL = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.44, 8), darkMat);
+    barrelL.rotation.x = Math.PI / 2;
+    barrelL.position.set(-0.032, 0.03, -0.38);
+    const barrelR = barrelL.clone();
+    barrelR.position.x = 0.032;
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.2), redMat);
+    pump.position.set(0, -0.04, -0.34);
+    g.add(body, barrelL, barrelR, pump);
+    g.position.set(0.3, -0.25, -0.5);
+    return g;
+  }
+
+  if (pieceType === 'q') {
+    // Assault Rifle
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.56), mainMat);
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.34), darkMat);
+    barrel.position.set(0, 0.02, -0.4);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.09), redMat);
+    mag.position.set(0, -0.13, -0.06);
+    mag.rotation.x = 0.2;
+    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.09), redMat);
+    sight.position.set(0, 0.08, 0.04);
+    g.add(body, barrel, mag, sight);
+    g.position.set(0.29, -0.24, -0.5);
+    return g;
+  }
+
+  if (pieceType === 'n') {
+    // Compact SMG
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.38), mainMat);
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.18), redMat);
+    barrel.position.set(0, 0.02, -0.25);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.17, 0.06), darkMat);
+    mag.position.set(0, -0.12, -0.05);
+    g.add(body, barrel, mag);
+    g.position.set(0.27, -0.23, -0.46);
+    return g;
+  }
+
+  // Default: Pawn Pistol
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.36), mainMat);
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.2), redMat);
+  barrel.position.set(0, 0.03, -0.22);
+  g.add(body, barrel);
+  g.position.set(0.27, -0.24, -0.46);
+  return g;
+}

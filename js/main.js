@@ -75,6 +75,59 @@ const unlockAudioOnce = () => audio.unlock();
 window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
 window.addEventListener('keydown', unlockAudioOnce, { once: true });
 
+// ---- Fullscreen & Landscape Mobile Support ----
+let landscapeDismissed = false;
+const landscapePromptEl = document.getElementById('landscape-prompt');
+const consoleFabEl = document.getElementById('btn-console-fab');
+
+async function toggleFullscreen(forceEnter = false) {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen?.();
+      if (input.isTouchDevice && screen.orientation?.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } else if (!forceEnter) {
+      await document.exitFullscreen?.();
+    }
+  } catch {
+    // Some mobile browsers (e.g. iOS Safari) restrict fullscreen API
+  }
+}
+
+function updateLandscapePrompt() {
+  if (!landscapePromptEl) return;
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const shouldShow = input.isTouchDevice && isPortrait && !landscapeDismissed;
+  landscapePromptEl.classList.toggle('hidden', !shouldShow);
+}
+
+window.addEventListener('resize', updateLandscapePrompt);
+window.addEventListener('orientationchange', updateLandscapePrompt);
+updateLandscapePrompt();
+
+document.getElementById('btn-fullscreen-lobby')?.addEventListener('click', () => toggleFullscreen(false));
+document.getElementById('btn-fullscreen-board')?.addEventListener('click', () => toggleFullscreen(false));
+document.getElementById('btn-fullscreen-duel')?.addEventListener('click', () => toggleFullscreen(false));
+document.getElementById('btn-landscape-fullscreen')?.addEventListener('click', () => {
+  toggleFullscreen(true);
+  landscapeDismissed = true;
+  updateLandscapePrompt();
+});
+document.getElementById('btn-landscape-dismiss')?.addEventListener('click', () => {
+  landscapeDismissed = true;
+  updateLandscapePrompt();
+});
+
+// Hide floating LOG button during minigames (ROULETTE & DUEL)
+fsm.onChange((nextPhase) => {
+  const inMinigame = nextPhase === PHASES.DUEL || nextPhase === PHASES.ROULETTE;
+  consoleFabEl?.classList.toggle('hidden', inMinigame);
+  if (inMinigame) {
+    debugConsole.close();
+  }
+});
+
 // ---- Session State ----
 const session = {
   matchId: null,
@@ -334,6 +387,22 @@ function handleBoardSquareClick(sq) {
   renderBoardChrome();
 }
 
+function hostLaunchDuel(pending, forcedMinigameId = null) {
+  const pool = CONFIG.ACTIVE_MINIGAMES;
+  const minigameId = forcedMinigameId || pool[Math.floor(Math.random() * pool.length)];
+  const seed = Math.floor(Math.random() * 1_000_000_000);
+
+  const payload = {
+    type: 'DUEL_START',
+    minigameId,
+    seed,
+    pendingCapture: pending,
+    durationSec: CONFIG.DUEL_DURATION_SEC,
+  };
+  network.send('duel_lifecycle', payload);
+  beginRouletteAndDuel(payload);
+}
+
 function handleHostAuthoritativeMove(from, to, promotion = 'q') {
   const check = chess.inspectMove(from, to, promotion);
   if (!check.valid) {
@@ -347,21 +416,8 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q') {
   }
 
   if (check.isCapture) {
-    // Intercept capture -> draw random minigame + seed -> emit DUEL_START
     const pending = chess.setPendingCapture(from, to, promotion);
-    const pool = CONFIG.ACTIVE_MINIGAMES;
-    const minigameId = pool[Math.floor(Math.random() * pool.length)];
-    const seed = Math.floor(Math.random() * 1_000_000_000);
-
-    const payload = {
-      type: 'DUEL_START',
-      minigameId,
-      seed,
-      pendingCapture: pending,
-      durationSec: CONFIG.DUEL_DURATION_SEC,
-    };
-    network.send('duel_lifecycle', payload);
-    beginRouletteAndDuel(payload);
+    hostLaunchDuel(pending);
     return;
   }
 
@@ -374,9 +430,21 @@ function handleHostAuthoritativeMove(from, to, promotion = 'q') {
     accepted: true,
     fen: res.fen,
     lastMove: res.lastMove,
+    holdGameOver: Boolean(res.possibleCheckmate),
   });
 
   renderBoardChrome();
+
+  // "Xeque-Mate Possível": give the King a survival duel in FPS Arena!
+  if (res.possibleCheckmate) {
+    setTimeout(() => {
+      if (fsm.getPhase() === PHASES.BOARD) {
+        hostLaunchDuel(res.possibleCheckmate, 'fps_hitscan');
+      }
+    }, 550);
+    return;
+  }
+
   if (res.gameOver?.over) {
     endMatch(res.gameOver.winner, res.gameOver.reason);
   }
@@ -406,7 +474,7 @@ function startDuelArena(duelConfig) {
   const { scene, camera } = arena.createFreshScene(
     duelConfig.minigameId === 'drag_race'
       ? { fogNear: 45, fogFar: 180 }
-      : { fogNear: 18, fogFar: 70 }
+      : { fogNear: 26, fogFar: 95 }
   );
 
   const localPrefs = storage.getPreferences();
@@ -419,6 +487,7 @@ function startDuelArena(duelConfig) {
     role: session.role,
     localColor: session.localColor,
     seed: duelConfig.seed,
+    pendingCapture: duelConfig.pendingCapture,
     audio,
     hud,
     sendEvent: (ev) => network.send('duel_event', ev),
@@ -511,6 +580,7 @@ function hostConcludeDuel(winnerColor, reason) {
   session.stats.totalDuels += 1;
 
   const resolved = chess.resolveDuelOutcome(winnerColor, d.pendingCapture);
+  const nextKingDuel = resolved.possibleCheckmate || resolved.followUpDuel || null;
 
   const endPayload = {
     type: 'DUEL_END',
@@ -518,15 +588,16 @@ function hostConcludeDuel(winnerColor, reason) {
     reason,
     resultingFen: resolved.fen || chess.getFen(),
     lastMove: resolved.lastMove || null,
-    gameOver: resolved.gameOver || { over: false },
+    gameOver: nextKingDuel ? { over: false } : (resolved.gameOver || { over: false }),
+    hasFollowUpDuel: Boolean(nextKingDuel),
     stats: { ...session.stats },
   };
 
   network.send('duel_lifecycle', endPayload);
-  applyDuelEndAndReturn(endPayload);
+  applyDuelEndAndReturn(endPayload, nextKingDuel);
 }
 
-function applyDuelEndAndReturn(payload) {
+function applyDuelEndAndReturn(payload, hostNextKingDuel = null) {
   const d = session.activeDuel;
   if (d) d.ending = true;
 
@@ -546,7 +617,7 @@ function applyDuelEndAndReturn(payload) {
       chess.loadFen(payload.resultingFen, payload.lastMove || null);
       chess.movesCount += 1;
     } catch {
-      // King eliminated / exposed terminal FEN -> handled by gameOver below
+      // King eliminated terminal FEN -> handled by gameOver below
     }
   }
 
@@ -557,6 +628,14 @@ function applyDuelEndAndReturn(payload) {
     } else if (fsm.getPhase() === PHASES.DUEL) {
       fsm.transition(PHASES.BOARD);
       renderBoardChrome();
+
+      if (session.role === 'host' && hostNextKingDuel) {
+        setTimeout(() => {
+          if (fsm.getPhase() === PHASES.BOARD) {
+            hostLaunchDuel(hostNextKingDuel, 'fps_hitscan');
+          }
+        }, 650);
+      }
     }
   }, 1100);
 }
@@ -672,8 +751,10 @@ network.on('chess_move', (data) => {
         chess.movesCount += 1;
         audio.playMove();
         renderBoardChrome();
-        const over = chess.getGameOverState();
-        if (over.over) endMatch(over.winner, over.reason);
+        if (!data.holdGameOver) {
+          const over = chess.getGameOverState();
+          if (over.over) endMatch(over.winner, over.reason);
+        }
       } catch (err) {
         console.warn('[Chess] Failed to load confirmed FEN:', err);
       }

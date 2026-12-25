@@ -116,7 +116,37 @@ export class AudioManager {
     });
   }
 
-  playShot() {
+  playShot(weaponSound = 'pistol') {
+    this.playWeaponSound(weaponSound);
+  }
+
+  playWeaponSound(kind = 'pistol') {
+    if (kind === 'sniper') {
+      this._noise({ duration: 0.18, gainPeak: 0.42, filterFreq: 900 });
+      this._tone({ type: 'sawtooth', freqStart: 150, freqEnd: 34, duration: 0.22, gainPeak: 0.34 });
+      return;
+    }
+    if (kind === 'shotgun') {
+      this._noise({ duration: 0.16, gainPeak: 0.44, filterFreq: 680 });
+      this._tone({ type: 'square', freqStart: 130, freqEnd: 38, duration: 0.15, gainPeak: 0.28 });
+      return;
+    }
+    if (kind === 'smg') {
+      this._noise({ duration: 0.055, gainPeak: 0.24, filterFreq: 2200 });
+      this._tone({ type: 'sawtooth', freqStart: 310, freqEnd: 110, duration: 0.05, gainPeak: 0.16 });
+      return;
+    }
+    if (kind === 'rifle') {
+      this._noise({ duration: 0.08, gainPeak: 0.3, filterFreq: 1800 });
+      this._tone({ type: 'sawtooth', freqStart: 250, freqEnd: 70, duration: 0.08, gainPeak: 0.2 });
+      return;
+    }
+    if (kind === 'sword') {
+      this._noise({ duration: 0.14, gainPeak: 0.22, filterFreq: 2600 });
+      this._tone({ type: 'triangle', freqStart: 640, freqEnd: 210, duration: 0.13, gainPeak: 0.22 });
+      return;
+    }
+    // Default: pistol
     this._noise({ duration: 0.09, gainPeak: 0.34, filterFreq: 1600 });
     this._tone({ type: 'sawtooth', freqStart: 220, freqEnd: 55, duration: 0.09, gainPeak: 0.22 });
   }

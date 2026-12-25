@@ -40,8 +40,10 @@ export class HudView {
 
     // FPS elements
     this.fpsRoot = document.getElementById('hud-fps');
+    this.weaponBadge = document.getElementById('hud-weapon-badge');
     this.hitmarker = document.getElementById('hitmarker');
     this.damageFlash = document.getElementById('damage-flash');
+    this.btnTouchPrimary = document.getElementById('btn-touch-primary');
 
     // Drag elements
     this.dragRoot = document.getElementById('hud-drag');
@@ -70,6 +72,13 @@ export class HudView {
     if (this.modeName) this.modeName.textContent = meta ? meta.title : 'DUELO';
     this.fpsRoot?.classList.toggle('hidden', minigameId !== 'fps_hitscan');
     this.dragRoot?.classList.toggle('hidden', minigameId !== 'drag_race');
+  }
+
+  setWeaponBadge(text) {
+    if (this.weaponBadge) this.weaponBadge.textContent = text;
+    if (this.btnTouchPrimary && text) {
+      this.btnTouchPrimary.textContent = text.includes('ESPADA') ? 'ATACAR' : 'ATIRAR';
+    }
   }
 
   setPlayerNames(localName, remoteName) {
