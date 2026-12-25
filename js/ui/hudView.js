@@ -41,9 +41,13 @@ export class HudView {
     // FPS elements
     this.fpsRoot = document.getElementById('hud-fps');
     this.weaponBadge = document.getElementById('hud-weapon-badge');
+    this.crosshair = document.getElementById('crosshair');
+    this.sniperScope = document.getElementById('sniper-scope');
     this.hitmarker = document.getElementById('hitmarker');
     this.damageFlash = document.getElementById('damage-flash');
     this.btnTouchPrimary = document.getElementById('btn-touch-primary');
+    this.btnTouchLeftFire = document.getElementById('btn-touch-left-fire');
+    this.btnTouchAds = document.getElementById('btn-touch-ads');
 
     // Drag elements
     this.dragRoot = document.getElementById('hud-drag');
@@ -72,13 +76,28 @@ export class HudView {
     if (this.modeName) this.modeName.textContent = meta ? meta.title : 'DUELO';
     this.fpsRoot?.classList.toggle('hidden', minigameId !== 'fps_hitscan');
     this.dragRoot?.classList.toggle('hidden', minigameId !== 'drag_race');
+    this.setAdsState(false, false);
   }
 
-  setWeaponBadge(text) {
+  setWeaponBadge(text, isWideHipfire = false) {
     if (this.weaponBadge) this.weaponBadge.textContent = text;
-    if (this.btnTouchPrimary && text) {
-      this.btnTouchPrimary.textContent = text.includes('ESPADA') ? 'ATACAR' : 'ATIRAR';
+    const isSword = Boolean(text && text.includes('ESPADA'));
+    if (this.btnTouchPrimary) {
+      this.btnTouchPrimary.textContent = isSword ? 'ATACAR' : 'ATIRAR';
     }
+    if (this.btnTouchLeftFire) {
+      this.btnTouchLeftFire.textContent = isSword ? 'ATACAR' : 'ATIRAR';
+    }
+    if (this.btnTouchAds && isSword) {
+      this.btnTouchAds.classList.add('hidden');
+    }
+    this.crosshair?.classList.toggle('wide-spread', isWideHipfire);
+  }
+
+  setAdsState(active, showScope = false) {
+    this.crosshair?.classList.toggle('ads-active', Boolean(active && !showScope));
+    this.crosshair?.classList.toggle('hidden', Boolean(active && showScope));
+    this.sniperScope?.classList.toggle('hidden', !(active && showScope));
   }
 
   setPlayerNames(localName, remoteName) {

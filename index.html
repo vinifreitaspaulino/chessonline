@@ -265,10 +265,15 @@
     <div id="hud-countdown" class="hud-countdown hidden">3</div>
     <div id="hud-banner" class="hud-banner hidden"></div>
 
-    <!-- FPS Crosshair, Weapon Badge & Hitmarker -->
+    <!-- FPS Crosshair, Weapon Badge, Sniper Scope & Hitmarker -->
     <div id="hud-fps" class="hud-fps hidden">
+      <div id="sniper-scope" class="sniper-scope hidden" aria-hidden="true">
+        <div class="scope-ring"></div>
+        <span class="scope-h"></span>
+        <span class="scope-v"></span>
+      </div>
       <div id="hud-weapon-badge" class="hud-weapon-badge">PEÃO • PISTOLA</div>
-      <div class="crosshair" aria-hidden="true">
+      <div id="crosshair" class="crosshair" aria-hidden="true">
         <span class="ch-h"></span>
         <span class="ch-v"></span>
       </div>
@@ -306,7 +311,7 @@
       </div>
     </div>
 
-    <!-- Mobile Touch Controls -->
+    <!-- Mobile Touch Controls (COD Mobile / Free Fire inspired layout) -->
     <div id="touch-controls" class="touch-controls hidden">
       <!-- Left: Virtual Joystick (FPS) or Steer Buttons (Drag) -->
       <div id="touch-left-zone" class="touch-left-zone">
@@ -319,10 +324,15 @@
         </div>
       </div>
 
-      <!-- Right: Look area (FPS) + Action Buttons -->
+      <!-- Optional Left-side Quick Fire Button (Free Fire / PUBG / Fortnite Mobile style) -->
+      <button id="btn-touch-left-fire" class="touch-btn touch-btn-left-fire hidden" type="button" aria-label="Atirar Esquerda">ATIRAR</button>
+
+      <!-- Right: Look area (FPS) -->
       <div id="touch-right-zone" class="touch-right-zone"></div>
 
+      <!-- Right Action Arc: ADS (MIRAR) + Raised Primary Fire / Shift + Nitro -->
       <div class="touch-action-buttons">
+        <button id="btn-touch-ads" class="touch-btn touch-btn-ads hidden" type="button" aria-label="Mirar">MIRAR</button>
         <button id="btn-touch-secondary" class="touch-btn touch-btn-secondary hidden" type="button">NITRO</button>
         <button id="btn-touch-primary" class="touch-btn touch-btn-primary" type="button">ATIRAR</button>
       </div>

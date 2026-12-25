@@ -530,7 +530,7 @@ function startDuelArena(duelConfig) {
   const { scene, camera } = arena.createFreshScene(
     duelConfig.minigameId === 'drag_race'
       ? { fogNear: 45, fogFar: 180 }
-      : { fogNear: 26, fogFar: 95 }
+      : { fogNear: 36, fogFar: 135 }
   );
 
   const localPrefs = storage.getPreferences();

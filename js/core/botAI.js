@@ -14,26 +14,26 @@ export const BOT_DIFFICULTIES = Object.freeze({
   easy: {
     label: 'Fácil',
     chessNoise: 4.5,
-    fpsAccuracy: 0.34,
-    fpsReactionMult: 1.55,
-    fpsSpeedMult: 0.78,
+    fpsAccuracy: 0.16,
+    fpsReactionMult: 2.4,
+    fpsSpeedMult: 0.72,
     dragSpeedMult: 0.84,
   },
   medium: {
     label: 'Médio',
     chessNoise: 1.6,
-    fpsAccuracy: 0.54,
-    fpsReactionMult: 1.2,
-    fpsSpeedMult: 0.92,
-    dragSpeedMult: 0.96,
+    fpsAccuracy: 0.27,
+    fpsReactionMult: 1.85,
+    fpsSpeedMult: 0.84,
+    dragSpeedMult: 0.95,
   },
   hard: {
     label: 'Difícil',
     chessNoise: 0.4,
-    fpsAccuracy: 0.74,
-    fpsReactionMult: 0.95,
-    fpsSpeedMult: 1.04,
-    dragSpeedMult: 1.06,
+    fpsAccuracy: 0.42,
+    fpsReactionMult: 1.35,
+    fpsSpeedMult: 0.96,
+    dragSpeedMult: 1.05,
   },
 });
 
@@ -106,11 +106,11 @@ export class FpsBotController {
     this.cfg = BOT_DIFFICULTIES[difficulty] || BOT_DIFFICULTIES.medium;
     this.weapon = fpsGame.weapons.b || getWeaponForPiece('p');
 
-    this.pos = new THREE.Vector3(0, 1.65, -18.5);
+    this.pos = new THREE.Vector3(0, 1.65, -27.5);
     this.yaw = Math.PI;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1;
-    this.strafeTimer = 1.4;
-    this.fireTimer = 0.7;
+    this.strafeTimer = 1.6;
+    this.fireTimer = 1.25; // Initial hesitation so player can react
     this.raycaster = new THREE.Raycaster();
   }
 
@@ -125,11 +125,11 @@ export class FpsBotController {
     );
     const horizDist = Math.hypot(toPlayer.x, toPlayer.z);
 
-    // Smoothly turn toward player
+    // Smoothly turn toward player (slightly slower turn speed for natural feel)
     const desiredYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
     let diff = ((desiredYaw - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (diff < -Math.PI) diff += Math.PI * 2;
-    this.yaw += diff * Math.min(1, dt * 7);
+    this.yaw += diff * Math.min(1, dt * 4.5);
 
     if (locked) return this.getState();
 
@@ -137,21 +137,21 @@ export class FpsBotController {
     this.strafeTimer -= dt;
     if (this.strafeTimer <= 0) {
       this.strafeDir *= -1;
-      this.strafeTimer = 1.0 + Math.random() * 1.4;
+      this.strafeTimer = 1.2 + Math.random() * 1.6;
     }
 
     // Desired engagement distance depends on weapon archetype
     const idealDist = this.weapon.melee
-      ? 2.2
+      ? 2.4
       : this.weapon.sound === 'shotgun'
-        ? 8.5
+        ? 9.5
         : this.weapon.sound === 'sniper'
-          ? 20.0
-          : 13.5;
+          ? 24.0
+          : 15.5;
 
     let forwardMove = 0;
-    if (horizDist > idealDist + 2.5) forwardMove = 1;
-    else if (horizDist < idealDist - 2.5 && !this.weapon.melee) forwardMove = -0.7;
+    if (horizDist > idealDist + 3.0) forwardMove = 1;
+    else if (horizDist < idealDist - 3.0 && !this.weapon.melee) forwardMove = -0.6;
 
     const speed = 8.4 * (this.weapon.moveMult || 1.0) * this.cfg.fpsSpeedMult;
     const fwdX = -Math.sin(this.yaw);
@@ -163,8 +163,8 @@ export class FpsBotController {
     const prevZ = this.pos.z;
     const prevGround = this.game._getGroundHeight(prevX, prevZ);
 
-    this.pos.x += (fwdX * forwardMove + rightX * this.strafeDir * 0.75) * speed * dt;
-    this.pos.z += (fwdZ * forwardMove + rightZ * this.strafeDir * 0.75) * speed * dt;
+    this.pos.x += (fwdX * forwardMove + rightX * this.strafeDir * 0.7) * speed * dt;
+    this.pos.z += (fwdZ * forwardMove + rightZ * this.strafeDir * 0.7) * speed * dt;
 
     // Respect steep platform faces
     const nextGround = this.game._getGroundHeight(this.pos.x, this.pos.z);
@@ -174,9 +174,9 @@ export class FpsBotController {
       this.strafeDir *= -1;
     }
 
-    // Bounds & cover collision
-    this.pos.x = clamp(this.pos.x, -22.6, 22.6);
-    this.pos.z = clamp(this.pos.z, -22.6, 22.6);
+    // Bounds & cover collision (72x72m arena)
+    this.pos.x = clamp(this.pos.x, -34.2, 34.2);
+    this.pos.z = clamp(this.pos.z, -34.2, 34.2);
     for (const box of this.game.coverBoxes) {
       resolveCircleAABB(this.pos, 0.55, box);
     }
@@ -184,11 +184,11 @@ export class FpsBotController {
     const groundY = this.game._getGroundHeight(this.pos.x, this.pos.z);
     this.pos.y = groundY + 1.65;
 
-    // Attack logic
+    // Attack logic (forgiving cooldown & reaction delay)
     this.fireTimer -= dt;
-    if (this.fireTimer <= 0 && horizDist <= (this.weapon.range || 55)) {
+    if (this.fireTimer <= 0 && horizDist <= (this.weapon.range || 65)) {
       const baseCdSec = (this.weapon.cooldownMs / 1000) * this.cfg.fpsReactionMult;
-      this.fireTimer = baseCdSec * (0.85 + Math.random() * 0.45);
+      this.fireTimer = baseCdSec * (0.95 + Math.random() * 0.65);
       this._tryBotFire(playerPos, horizDist);
     }
 
@@ -204,24 +204,29 @@ export class FpsBotController {
     const wallHits = this.raycaster.intersectObjects(this.game.coverMeshes, false);
     if (wallHits.length > 0) return;
 
-    // Distance-adjusted hit probability
-    const distFactor = this.weapon.melee ? 1.0 : clamp(1.15 - horizDist / 48, 0.45, 1.05);
+    // Strong distance falloff + extra inaccuracy for SMG at long range
+    const smgPenalty = this.weapon.sound === 'smg' && horizDist > 16 ? 0.55 : 1.0;
+    const distFactor = this.weapon.melee ? 0.85 : clamp(0.95 - horizDist / 38, 0.2, 0.88);
     const hitRoll = Math.random();
-    const hitTarget = hitRoll < this.cfg.fpsAccuracy * distFactor;
-    const headshot = hitTarget && !this.weapon.melee && Math.random() < 0.16;
+    const hitTarget = hitRoll < this.cfg.fpsAccuracy * distFactor * smgPenalty;
+    const headshot = hitTarget && !this.weapon.melee && Math.random() < 0.06;
 
     const muzzle = this.pos.clone().add(new THREE.Vector3(0, -0.1, 0)).addScaledVector(dir, 0.6);
     const endPoint = hitTarget
       ? playerPos.clone().add(new THREE.Vector3(0, -0.15, 0))
-      : playerPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.2, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 3.2));
+      : playerPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4.8, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 4.8));
 
     let dmg = 0;
     if (hitTarget) {
       if (this.weapon.pellets > 1) {
-        const landedPellets = Math.max(1, Math.round(this.weapon.pellets * clamp(1.1 - horizDist / 26, 0.25, 0.85)));
+        const landedPellets = Math.max(1, Math.round(this.weapon.pellets * clamp(0.95 - horizDist / 28, 0.2, 0.65)));
         dmg = landedPellets * this.weapon.damage;
       } else {
-        dmg = headshot ? this.weapon.headshotDamage : this.weapon.damage;
+        const raw = headshot ? this.weapon.headshotDamage : this.weapon.damage;
+        const fStart = this.weapon.falloffStart || 30;
+        const fMin = this.weapon.falloffMinMult || 0.75;
+        const falloff = horizDist > fStart ? clamp(1 - ((horizDist - fStart) / 32) * (1 - fMin), fMin, 1.0) : 1.0;
+        dmg = Math.max(1, Math.round(raw * falloff));
       }
     }
 

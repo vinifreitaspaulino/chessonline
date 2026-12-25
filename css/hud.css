@@ -504,33 +504,71 @@
 
 .touch-action-buttons {
   position: absolute;
-  right: 18px;
-  bottom: 24px;
+  right: 26px;
+  bottom: 112px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: flex-end;
+  gap: 14px;
   pointer-events: auto;
 }
 
 .touch-btn {
-  min-width: 68px;
-  min-height: 68px;
-  padding: 0 14px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0 12px;
   border-radius: 50%;
   border: 2px solid var(--ink);
   font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   user-select: none;
   touch-action: none;
+  opacity: 0.84;
+  transition: transform 0.08s ease, background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.touch-btn:active {
+  transform: scale(0.95);
+  opacity: 1;
 }
 
 .touch-btn-primary {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: #ffffff;
   color: #ffffff;
-  width: 78px;
-  height: 78px;
+  width: 82px;
+  height: 82px;
+  box-shadow: 0 6px 18px rgba(230, 57, 70, 0.35);
+}
+
+.touch-btn-ads {
+  background: rgba(14, 16, 20, 0.82);
+  border-color: #ffffff;
+  color: #ffffff;
+  width: 62px;
+  height: 62px;
+  margin-right: 44px;
+}
+
+.touch-btn-ads.ads-on {
+  background: #ffffff;
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.touch-btn-left-fire {
+  position: absolute;
+  left: 24px;
+  top: 78px;
+  width: 60px;
+  height: 60px;
+  background: rgba(230, 57, 70, 0.72);
+  border-color: #ffffff;
+  color: #ffffff;
+  font-size: 0.66rem;
+  pointer-events: auto;
 }
 
 .touch-btn-secondary {
@@ -547,6 +585,58 @@
   width: 64px;
   height: 64px;
   font-size: 1.25rem;
+}
+
+/* Sniper Scope & ADS Crosshair */
+.crosshair.ads-active {
+  transform: translate(-50%, -50%) scale(0.68);
+}
+
+.crosshair.ads-active .ch-h,
+.crosshair.ads-active .ch-v {
+  background: var(--accent);
+}
+
+.crosshair.wide-spread {
+  transform: translate(-50%, -50%) scale(1.38);
+}
+
+.sniper-scope {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 32%, rgba(10, 12, 16, 0.92) 56%);
+}
+
+.scope-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(68vmin, 420px);
+  height: min(68vmin, 420px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+}
+
+.scope-h,
+.scope-v {
+  position: absolute;
+  background: rgba(230, 57, 70, 0.8);
+}
+
+.scope-h {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+}
+
+.scope-v {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
 }
 
 /* Game Over Stats */
@@ -664,7 +754,7 @@
   letter-spacing: 0.08em;
 }
 
-/* Landscape Mobile Ergonomics */
+/* Landscape Mobile Ergonomics (COD Mobile / Free Fire thumb arc) */
 @media (orientation: landscape) and (max-height: 520px) {
   .duel-hud-top {
     top: 6px;
@@ -675,13 +765,26 @@
     font-size: 1.1rem;
   }
   .touch-action-buttons {
-    right: 24px;
-    bottom: 20px;
+    right: 34px;
+    bottom: 88px;
+    gap: 10px;
   }
   .touch-btn-primary {
     width: 84px;
     height: 84px;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+  .touch-btn-ads {
+    width: 58px;
+    height: 58px;
+    margin-right: 54px;
+    font-size: 0.68rem;
+  }
+  .touch-btn-left-fire {
+    top: 66px;
+    left: 20px;
+    width: 56px;
+    height: 56px;
   }
   .hud-weapon-badge {
     bottom: 8px;

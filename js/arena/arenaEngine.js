@@ -85,8 +85,8 @@ export class ArenaEngine {
     dir.shadow.mapSize.width = 1024;
     dir.shadow.mapSize.height = 1024;
     dir.shadow.camera.near = 2;
-    dir.shadow.camera.far = 110;
-    const d = 32;
+    dir.shadow.camera.far = 140;
+    const d = 46;
     dir.shadow.camera.left = -d;
     dir.shadow.camera.right = d;
     dir.shadow.camera.top = d;

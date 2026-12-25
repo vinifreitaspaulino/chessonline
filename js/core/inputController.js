@@ -16,6 +16,8 @@ export class InputController {
 
     this.keys = new Set();
     this.mouseDown = false;
+    this.rightMouseDown = false;
+    this.touchAdsActive = false;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
 
@@ -23,6 +25,7 @@ export class InputController {
     this._primaryQueued = false;
     this._secondaryQueued = false;
     this._touchPrimaryHeld = false;
+    this._touchLeftFireHeld = false;
     this._touchSecondaryHeld = false;
     this._touchSteerLeft = false;
     this._touchSteerRight = false;
@@ -48,6 +51,8 @@ export class InputController {
     this.btnTouchLeft = document.getElementById('btn-touch-left');
     this.btnTouchRight = document.getElementById('btn-touch-right');
     this.btnTouchPrimary = document.getElementById('btn-touch-primary');
+    this.btnTouchLeftFire = document.getElementById('btn-touch-left-fire');
+    this.btnTouchAds = document.getElementById('btn-touch-ads');
     this.btnTouchSecondary = document.getElementById('btn-touch-secondary');
     this.pointerOverlay = document.getElementById('pointer-lock-overlay');
 
@@ -77,10 +82,13 @@ export class InputController {
       this.resetInputs();
     });
 
+    window.addEventListener('contextmenu', (e) => {
+      if (this.active && this.mode === 'fps_hitscan') e.preventDefault();
+    });
+
     window.addEventListener('mousemove', (e) => {
       if (!this.active || !this.pointerLocked || this.mode !== 'fps_hitscan') return;
-      const sens = this.getPreferences().mouseSensitivity ?? 1.0;
-      // Clamp sudden spikes on pointer lock acquisition
+      const sens = (this.getPreferences().mouseSensitivity ?? 1.0) * (this.rightMouseDown ? 0.55 : 1.0);
       const mx = Math.max(-180, Math.min(180, e.movementX || 0));
       const my = Math.max(-180, Math.min(180, e.movementY || 0));
       this.lookDeltaX += mx * 0.0022 * sens;
@@ -96,11 +104,14 @@ export class InputController {
           this.mouseDown = true;
           this._primaryQueued = true;
         }
+      } else if (e.button === 2 && this.mode === 'fps_hitscan') {
+        this.rightMouseDown = true;
       }
     });
 
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) this.rightMouseDown = false;
     });
 
     document.addEventListener('pointerlockchange', () => {
@@ -202,7 +213,8 @@ export class InputController {
       'touchmove',
       (e) => {
         if (!this.active || this.mode !== 'fps_hitscan' || this._lookTouchId === null) return;
-        const sens = this.getPreferences().touchSensitivity ?? 1.2;
+        const adsScale = this.touchAdsActive ? 0.52 : 1.0;
+        const sens = (this.getPreferences().touchSensitivity ?? 1.2) * adsScale;
         for (const t of e.changedTouches) {
           if (t.identifier === this._lookTouchId) {
             const dx = t.clientX - this._lookLastX;
@@ -253,15 +265,16 @@ export class InputController {
         (e) => {
           if (!this.active || this.mode !== 'fps_hitscan' || this._fireTouchId === null) return;
           e.preventDefault();
-          const sens = this.getPreferences().touchSensitivity ?? 1.2;
+          const adsScale = this.touchAdsActive ? 0.5 : 1.0;
+          const sens = (this.getPreferences().touchSensitivity ?? 1.2) * adsScale;
           for (const t of e.changedTouches) {
             if (t.identifier === this._fireTouchId) {
               const dx = t.clientX - this._fireLastX;
               const dy = t.clientY - this._fireLastY;
               this._fireLastX = t.clientX;
               this._fireLastY = t.clientY;
-              this.lookDeltaX += dx * 0.0048 * sens;
-              this.lookDeltaY += dy * 0.0038 * sens;
+              this.lookDeltaX += dx * 0.0046 * sens;
+              this.lookDeltaY += dy * 0.0036 * sens;
             }
           }
         },
@@ -287,7 +300,19 @@ export class InputController {
       });
     }
 
-    // Secondary / Steer buttons
+    // ADS (MIRAR) toggle button (COD Mobile / Free Fire style)
+    if (this.btnTouchAds) {
+      const toggleAds = (e) => {
+        e.preventDefault();
+        if (!this.active || this.mode !== 'fps_hitscan') return;
+        this.touchAdsActive = !this.touchAdsActive;
+        this.btnTouchAds.classList.toggle('ads-on', this.touchAdsActive);
+      };
+      this.btnTouchAds.addEventListener('touchstart', toggleAds, { passive: false });
+      this.btnTouchAds.addEventListener('mousedown', toggleAds);
+    }
+
+    // Secondary / Steer / Left-Fire buttons
     const bindHoldBtn = (el, onDown, onUp) => {
       if (!el) return;
       el.addEventListener(
@@ -314,6 +339,17 @@ export class InputController {
       el.addEventListener('mouseup', onUp);
       el.addEventListener('mouseleave', onUp);
     };
+
+    bindHoldBtn(
+      this.btnTouchLeftFire,
+      () => {
+        this._touchLeftFireHeld = true;
+        this._primaryQueued = true;
+      },
+      () => {
+        this._touchLeftFireHeld = false;
+      }
+    );
 
     bindHoldBtn(
       this.btnTouchSecondary,
@@ -357,6 +393,8 @@ export class InputController {
       const isFps = mode === 'fps_hitscan';
       this.joyBase?.classList.toggle('hidden', !isFps);
       this.steerPad?.classList.toggle('hidden', isFps);
+      this.btnTouchAds?.classList.toggle('hidden', !isFps);
+      this.btnTouchLeftFire?.classList.toggle('hidden', !isFps);
       this.btnTouchSecondary?.classList.toggle('hidden', isFps);
       if (this.btnTouchPrimary) {
         this.btnTouchPrimary.textContent = isFps ? 'ATIRAR' : 'MARCHA';
@@ -404,16 +442,21 @@ export class InputController {
   resetInputs() {
     this.keys.clear();
     this.mouseDown = false;
+    this.rightMouseDown = false;
+    this.touchAdsActive = false;
+    this.btnTouchAds?.classList.remove('ads-on');
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
     this._primaryQueued = false;
     this._secondaryQueued = false;
     this._touchPrimaryHeld = false;
+    this._touchLeftFireHeld = false;
     this._touchSecondaryHeld = false;
     this._touchSteerLeft = false;
     this._touchSteerRight = false;
     this._joyTouchId = null;
     this._lookTouchId = null;
+    this._fireTouchId = null;
     this._joyMoveX = 0;
     this._joyMoveZ = 0;
     if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
@@ -447,10 +490,11 @@ export class InputController {
       moveZ,
       lookDeltaX: this.lookDeltaX,
       lookDeltaY: this.lookDeltaY,
-      primaryPressed: this.mouseDown || this.keys.has('Space') || this._touchPrimaryHeld,
+      primaryPressed: this.mouseDown || this.keys.has('Space') || this._touchPrimaryHeld || this._touchLeftFireHeld,
       primaryJustPressed: this._primaryQueued,
       secondaryPressed: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this._touchSecondaryHeld,
       secondaryJustPressed: this._secondaryQueued,
+      aiming: this.rightMouseDown || this.touchAdsActive,
       isTouch: this.isTouchDevice,
     };
 
